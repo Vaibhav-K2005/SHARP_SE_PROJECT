@@ -262,10 +262,16 @@ export class AdminPortal {
   // Section 47: Semester Management
   renderSemestersSection() {
     const sem = this.semesters[0] || {};
-    const hasSubmittedPreferences = this.allocationStatusData?.clusters?.some(cluster =>
+    const allocationClusters = this.allocationStatusData?.clusters || [];
+    const hasSubmittedPreferences = allocationClusters.some(cluster =>
       cluster.status === 'PREFERENCES_SUBMITTED' && cluster.preferences?.length > 0
     );
-    const canRunAllocation = sem.allotmentStatus === 'ACTIVE' && (sem.activePhase === 5 || hasSubmittedPreferences);
+    const hasMissingPreferences = allocationClusters.some(cluster =>
+      cluster.status === 'FORMED' && !cluster.preferences?.length
+    );
+    const canRunAllocation = sem.allotmentStatus === 'ACTIVE' &&
+      (sem.activePhase === 5 || hasSubmittedPreferences) &&
+      (!hasMissingPreferences || sem.preferenceWindowClosed);
     return `
       <div class="card semester-management-card">
         <div class="card-header">
@@ -320,7 +326,7 @@ export class AdminPortal {
           <div class="semester-action-group">
             <div class="semester-action-label">Workflow actions</div>
             <div class="semester-action-row">
-              ${sem.allotmentStatus !== 'ACTIVE' ? `<button class="btn btn-success" id="btn-start-allotment">Start Global Allotment</button>` : `<button class="btn btn-secondary" id="btn-end-allotment">Close Allotment Cycle</button>`}
+              ${sem.allotmentStatus !== 'ACTIVE' ? `<button class="btn btn-success" id="btn-start-allotment">Start Global Allotment</button>` : (sem.preferenceWindowClosed ? `<span class="status-pill warning">Preference window closed</span>` : `<button class="btn btn-warning" id="btn-close-preferences"><i class="fa-solid fa-lock"></i> End Preference Window</button>`)}
               <button class="btn btn-primary" id="btn-form-clusters">Form Eligible Clusters</button>
               ${sem.allotmentStatus === 'ACTIVE' ? `<button class="btn btn-primary" id="btn-run-allocation" ${!canRunAllocation ? 'disabled title="Submit room preferences for at least one formed cluster first"' : ''}>Run Allocation Engine</button>` : ''}
             </div>
@@ -777,6 +783,16 @@ export class AdminPortal {
       } catch (error) { this.app.toast(error.message, 'danger'); }
     };
     document.getElementById('btn-start-allotment')?.addEventListener('click', () => updateAllotmentLifecycle('/api/allocation/start-phase', { phase: Number(document.getElementById('sem-phase')?.value || 1) }));
+    document.getElementById('btn-close-preferences')?.addEventListener('click', async () => {
+      if (!confirm('End the preference window? Students without submitted room preferences will miss this allocation opportunity.')) return;
+      try {
+        const res = await fetch('/api/allocation/close-preferences', { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not close the preference window');
+        this.app.toast(data.message, 'success');
+        await this.fetchAllData(); this.render(); this.attachEvents(); this.app.refreshHeaderBadge();
+      } catch (error) { this.app.toast(error.message, 'danger'); }
+    });
     document.getElementById('btn-form-clusters')?.addEventListener('click', () => updateAllotmentLifecycle('/api/allocation/form-clusters'));
     document.getElementById('btn-run-allocation')?.addEventListener('click', () => updateAllotmentLifecycle('/api/allocation/run-engine'));
     document.getElementById('btn-end-allotment')?.addEventListener('click', () => updateAllotmentLifecycle('/api/allocation/end-phase'));

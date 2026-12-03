@@ -514,7 +514,7 @@ router.post('/change-leader', authenticate, requireRole('student'), (req, res) =
 });
 
 // 6. Caretaker / Admin Trigger: Run Allocation (Phase 5 & 6)
-router.post('/run-engine', authenticate, requireRole('admin', 'caretaker'), (req, res) => {
+router.post('/run-engine', authenticate, requireRole('admin'), (req, res) => {
   try {
     const activeSemester = db.getActiveSemester();
     const completeClusters = db.getCollection('clusters').filter(cluster => cluster.memberIds?.length === 4);
@@ -566,7 +566,7 @@ router.post('/run-engine', authenticate, requireRole('admin', 'caretaker'), (req
 });
 
 // Close only the student preference window; allocation and payment remain available.
-router.post('/close-preferences', authenticate, requireRole('admin', 'caretaker'), (req, res) => {
+router.post('/close-preferences', authenticate, requireRole('admin'), (req, res) => {
   const semester = db.getActiveSemester();
   if (!semester || semester.allotmentStatus !== 'ACTIVE') {
     return res.status(409).json({ error: 'The global allotment window is not active.' });
