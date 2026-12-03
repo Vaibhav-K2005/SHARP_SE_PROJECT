@@ -142,10 +142,19 @@ router.post('/config', (req, res) => {
   res.json({ success: true, config: updated });
 });
 
-// 7. Reset System Data (Demo restore)
+// 7. Reset System Data (legacy maintenance operation)
 router.post('/reset-data', (req, res) => {
   const freshData = db.reset();
-  res.json({ success: true, message: 'System data reset to initial demo seeds successfully' });
+  res.json({ success: true, message: 'System data reset successfully' });
+});
+
+// 8. Clean production state while preserving the authenticated administrator.
+router.post('/reset-to-clean-admin-state', (req, res) => {
+  if (req.body?.confirmation !== 'RESET_TO_CLEAN_ADMIN_STATE') {
+    return res.status(400).json({ error: 'Explicit confirmation is required.' });
+  }
+  db.resetToCleanAdminState();
+  res.json({ success: true, message: 'Clean state restored. The administrator account was preserved.' });
 });
 
 export default router;

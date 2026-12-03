@@ -149,6 +149,15 @@ class Database {
     return this.data;
   }
 
+  resetToCleanAdminState() {
+    const existingAdmin = this.data?.users?.find(user => user.id === 'admin-1' && user.role === 'admin');
+    const cleanData = getInitialData();
+    cleanData.users = existingAdmin ? [existingAdmin] : cleanData.users.filter(user => user.role === 'admin');
+    this.data = cleanData;
+    this.save();
+    return this.data;
+  }
+
   // Generic collection helpers
   getCollection(name) {
     if (!this.data[name]) {
