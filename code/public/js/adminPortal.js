@@ -333,7 +333,7 @@ export class AdminPortal {
           </div>
           <div class="semester-action-group semester-reset-group">
             <div class="semester-action-label">Reset</div>
-            <button class="btn btn-secondary" id="btn-reset-allotment">Reset to Not Started</button>
+            <button class="btn btn-primary" id="btn-reset-allotment">Reset to Not Started</button>
           </div>
         </div>
         <p class="semester-help-text">These controls apply to the global room-allotment cycle across all hostels. Workflow actions advance phases automatically.</p>

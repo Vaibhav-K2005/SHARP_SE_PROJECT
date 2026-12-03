@@ -3486,6 +3486,13 @@ body.theme-dark .portal-card-btn-reg {
   white-space: nowrap;
 }
 
+.semester-action-row .btn {
+  min-width: 0;
+  padding: 11px 12px;
+  font-size: 0.88rem;
+  gap: 7px;
+}
+
 .semester-action-group {
   min-width: 0;
 }
