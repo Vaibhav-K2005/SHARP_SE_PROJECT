@@ -158,6 +158,30 @@ class Database {
     return this.data;
   }
 
+  deleteUserAndOwnedData(userId) {
+    const user = this.data?.users?.find(item => item.id === userId);
+    if (!user || user.role === 'admin' || user.id === 'admin-1') return null;
+
+    this.data.users = this.data.users.filter(item => item.id !== userId);
+    this.data.notifications = (this.data.notifications || []).filter(item => item.recipientId !== userId);
+    this.data.complaints = (this.data.complaints || []).filter(item => item.studentId !== userId && item.parentId !== userId);
+    this.data.messFeedback = (this.data.messFeedback || []).filter(item => item.studentId !== userId && item.reporterId !== userId);
+    this.data.leaveRequests = (this.data.leaveRequests || []).filter(item => item.studentId !== userId);
+    this.data.localEntryRequests = (this.data.localEntryRequests || []).filter(item => item.studentId !== userId);
+    this.data.passes = (this.data.passes || []).filter(item => item.studentId !== userId);
+    this.data.studentPreferences = (this.data.studentPreferences || []).filter(item => item.studentId !== userId);
+    this.data.roommateInvitations = (this.data.roommateInvitations || []).filter(item => item.fromStudentId !== userId && item.toStudentId !== userId);
+    this.data.clusters = (this.data.clusters || [])
+      .map(cluster => ({
+        ...cluster,
+        memberIds: (cluster.memberIds || []).filter(id => id !== userId),
+        pendingMembers: (cluster.pendingMembers || []).filter(member => member.studentId !== userId)
+      }))
+      .filter(cluster => cluster.leaderId !== userId && (cluster.memberIds?.length || cluster.pendingMembers?.length));
+    this.save();
+    return user;
+  }
+
   // Generic collection helpers
   getCollection(name) {
     if (!this.data[name]) {

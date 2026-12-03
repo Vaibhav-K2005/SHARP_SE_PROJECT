@@ -22,12 +22,26 @@ router.post('/users/verify', (req, res) => {
 
 router.post('/users/update-cgpa', (req, res) => {
   const { userId, cgpa } = req.body;
-  const user = db.update('users', userId, { 
-    cgpa: Number(cgpa), 
-    cgpaVerified: true 
+  const user = db.update('users', userId, {
+    cgpa: Number(cgpa),
+    cgpaVerified: true
   });
   if (!user) return res.status(404).json({ error: 'User not found' });
   res.json({ success: true, user: sanitizeUser(user) });
+});
+
+router.delete('/users/:userId', (req, res) => {
+  const deleted = db.deleteUserAndOwnedData(req.params.userId);
+  if (!deleted) return res.status(400).json({ error: 'The administrator account cannot be deleted, or the user was not found.' });
+  res.json({ success: true, message: `${deleted.fullName} and their owned workflow data were deleted.` });
+});
+
+router.post('/users/delete-all-non-admin', (req, res) => {
+  if (req.body?.confirmation !== 'DELETE_ALL_NON_ADMIN_USERS') {
+    return res.status(400).json({ error: 'Explicit confirmation is required.' });
+  }
+  db.resetToCleanAdminState();
+  res.json({ success: true, message: 'All non-admin users and user-generated workflow data were deleted.' });
 });
 
 // 2. Hostel Management

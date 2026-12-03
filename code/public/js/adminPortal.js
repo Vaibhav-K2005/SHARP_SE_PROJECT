@@ -489,8 +489,11 @@ export class AdminPortal {
   renderUsersSection() {
     return `
       <div class="card">
-        <div class="card-header">
+        <div class="card-header" style="gap: 12px; flex-wrap: wrap;">
           <h3 class="card-title"><i class="fa-solid fa-users"></i> User Directory & Academic Verification</h3>
+          <button class="btn btn-danger btn-sm" id="btn-delete-all-non-admin-users">
+            <i class="fa-solid fa-user-slash"></i> Delete All Non-Admin Users
+          </button>
         </div>
         <p style="color: var(--text-secondary); font-size: 0.85rem; margin-bottom: 16px;">
           Section 5 Invariant: "The student's academic information, such as CGPA, should ideally be maintained/verified by the Admin rather than allowing students to modify it themselves."
@@ -523,8 +526,9 @@ export class AdminPortal {
                     ` : '—'}
                   </td>
                   <td style="font-size: 0.8rem;">${u.currentHostel || u.hostelName || 'General'}</td>
-                  <td>
+                  <td style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
                     <span class="status-pill ${u.verified ? 'success' : 'warning'}">${u.verified ? 'Verified' : 'Unverified'}</span>
+                    ${u.role !== 'admin' ? `<button class="btn btn-danger btn-sm btn-delete-user" data-uid="${u.id}" data-name="${u.fullName}"><i class="fa-solid fa-trash"></i> Delete</button>` : '<span class="status-pill info">Protected</span>'}
                   </td>
                 </tr>
               `).join('')}
@@ -777,6 +781,37 @@ export class AdminPortal {
     document.getElementById('btn-run-allocation')?.addEventListener('click', () => updateAllotmentLifecycle('/api/allocation/run-engine'));
     document.getElementById('btn-end-allotment')?.addEventListener('click', () => updateAllotmentLifecycle('/api/allocation/end-phase'));
     document.getElementById('btn-reset-allotment')?.addEventListener('click', () => updateAllotmentLifecycle('/api/allocation/reset-phase'));
+
+    document.getElementById('btn-delete-all-non-admin-users')?.addEventListener('click', async () => {
+      const confirmed = confirm('This will permanently delete every non-admin user and all user-generated requests, complaints, passes, notifications, feedback, clusters, and allocations. Continue?');
+      if (!confirmed) return;
+      const phrase = prompt('Type DELETE ALL NON-ADMIN USERS to confirm:');
+      if (phrase !== 'DELETE ALL NON-ADMIN USERS') return;
+      try {
+        const res = await fetch('/api/admin/users/delete-all-non-admin', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ confirmation: 'DELETE_ALL_NON_ADMIN_USERS' })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not delete users');
+        this.app.toast(data.message, 'success');
+        await this.fetchAllData(); this.render(); this.attachEvents();
+      } catch (error) { this.app.toast(error.message, 'danger'); }
+    });
+
+    document.querySelectorAll('.btn-delete-user').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const name = btn.dataset.name;
+        if (!confirm(`Delete ${name} and their owned workflow data? This cannot be undone.`)) return;
+        try {
+          const res = await fetch(`/api/admin/users/${encodeURIComponent(btn.dataset.uid)}`, { method: 'DELETE' });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Could not delete user');
+          this.app.toast(data.message, 'success');
+          await this.fetchAllData(); this.render(); this.attachEvents();
+        } catch (error) { this.app.toast(error.message, 'danger'); }
+      });
+    });
 
     // Save User CGPA
     document.querySelectorAll('.btn-save-user-cgpa').forEach(btn => {
