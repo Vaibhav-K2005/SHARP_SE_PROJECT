@@ -392,6 +392,7 @@ router.post('/demo-login', (req, res) => {
 
 // 6. Get all users grouped by role for the Demo Switcher
 router.get('/demo-users', (req, res) => {
+  if (process.env.NODE_ENV === 'production') return res.status(404).end();
   const users = db.getCollection('users');
   res.json({
     students: users.filter(u => u.role === 'student').map(sanitizeUser),

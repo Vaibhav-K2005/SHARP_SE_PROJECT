@@ -11,7 +11,7 @@ import { LaundryPortal } from './laundryPortal.js';
 class SharpApp {
   constructor() {
     this.currentUser = null;
-    this.demoUsers = null;
+
     this.currentPortalInstance = null;
     this.notifications = [];
     this.notificationTimer = null;
@@ -23,15 +23,11 @@ class SharpApp {
     this.attachHeaderEvents();
     this.renderHomePage();
 
-    await this.fetchDemoUsers();
     await this.refreshHeaderBadge();
-    this.renderDemoRolePills();
 
-    // Always start on the login dashboard. The top debug switcher can still
-    // impersonate users quickly without preserving a portal session on refresh.
+    // Always start on the login dashboard without preserving a portal session on refresh.
     localStorage.removeItem('sharp-currentUser');
     this.renderHomePage();
-    this.renderDemoRolePills();
   }
 
   initTheme() {
@@ -247,7 +243,7 @@ class SharpApp {
             <span class="hero-gradient-text">Hostel Portal</span>
           </h1>
           <p class="hero-desc">
-            Choose a role to sign in or create an account. The quick account switcher in the top bar is available for testing and bypasses manual login.
+            Choose a role to sign in or create an account.
           </p>
           <div class="hero-actions">
             <button class="hero-btn-primary" id="btn-hero-login">
@@ -525,20 +521,6 @@ class SharpApp {
   }
 
   attachHeaderEvents() {
-    // Reset Data
-    const btnReset = document.getElementById('btn-reset-data');
-    if (btnReset) {
-      btnReset.addEventListener('click', async () => {
-        if (confirm('Reset system data to initial clean database state?')) {
-          await fetch('/api/admin/reset-data', { method: 'POST' });
-          this.toast('Database restored to its initial state.', 'success');
-          await this.fetchDemoUsers();
-          await this.refreshHeaderBadge();
-          this.renderHomePage();
-          this.renderDemoRolePills();
-        }
-      });
-    }
 
     // Brand Logo Click -> Go Home
     const btnGoHome = document.getElementById('btn-go-home');
@@ -614,36 +596,7 @@ class SharpApp {
   // LOGIN MODAL
   // ═══════════════════════════════════════════════════════
   openLoginModal(initialRole = 'student') {
-    const students = this.demoUsers?.students || [];
-    const parents = this.demoUsers?.parents || [];
-    const caretakers = this.demoUsers?.caretakers || [];
-    const messManagers = this.demoUsers?.messManagers || [];
-    const laundryStaff = this.demoUsers?.laundryStaff || [];
-    const admins = this.demoUsers?.admins || [];
-
-    const allUsers = [...admins, ...caretakers, ...messManagers, ...laundryStaff, ...students, ...parents];
-
-    let quickPicksHtml = '';
-    if (allUsers.length > 0) {
-      quickPicksHtml = `
-        <div style="margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--border-color);">
-          <span style="font-size: 0.75rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">
-            Registered Accounts in Real Database:
-          </span>
-          <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px;">
-            ${allUsers.map(u => `
-              <button class="btn btn-secondary btn-sm btn-quick-login" data-role="${u.role}" data-identifier="${u.role === 'student' ? u.rollNumber : u.email}" style="font-size: 0.72rem; padding: 3px 8px;">
-                <strong>${u.fullName}</strong> (${u.role.toUpperCase()})
-              </button>
-            `).join('')}
-          </div>
-        </div>
-      `;
-    }
-
-    const defaultIdentifier = initialRole === 'student'
-      ? (allUsers.find(u => u.role === 'student')?.rollNumber || '')
-      : (initialRole === 'admin' ? 'admin@thapar.edu' : (allUsers.find(u => u.role === initialRole)?.email || '')); 
+    const defaultIdentifier = '';
 
     const modalBody = `
       <div class="form-group">
@@ -664,7 +617,6 @@ class SharpApp {
       </div>
       <div class="form-group"><label class="form-label">Password</label><input type="password" id="login-password" class="form-input" autocomplete="current-password"></div>
 
-      ${quickPicksHtml}
     `;
 
     this.openModal('Sign In to SHARP', modalBody, [
@@ -706,27 +658,11 @@ class SharpApp {
       if (label) label.textContent = role === 'student' ? 'Roll Number' : 'Registered Email Address';
       if (input) {
         input.type = role === 'student' ? 'text' : 'email';
-        input.value = role === 'student'
-          ? (students[0]?.rollNumber || '')
-          : (role === 'admin' ? 'admin@thapar.edu' : (allUsers.find(user => user.role === role)?.email || ''));
+        input.value = '';
       }
     });
 
-    // Attach quick login clicks
-    setTimeout(() => {
-      document.querySelectorAll('.btn-quick-login').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const role = btn.getAttribute('data-role');
-          const identifier = btn.getAttribute('data-identifier');
-          const sel = document.getElementById('login-role');
-          const inp = document.getElementById('login-identifier');
-          const label = document.getElementById('login-identifier-label');
-          if (sel) sel.value = role;
-          if (inp) inp.value = identifier;
-          if (label) label.textContent = role === 'student' ? 'Roll Number' : 'Registered Email Address';
-        });
-      });
-    }, 50);
+
   }
 
   // ═══════════════════════════════════════════════════════
