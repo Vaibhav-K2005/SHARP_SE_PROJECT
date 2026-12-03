@@ -7,31 +7,31 @@
   --font-body: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'JetBrains Mono', monospace;
 
-  /* Color Palette - Warm Beige Light Theme Default */
-  --bg-primary: #f7f4ee;
-  --bg-secondary: #eee7dc;
+  /* Samsung One UI-inspired light palette */
+  --bg-primary: #f4f6fa;
+  --bg-secondary: #e9edf5;
   --bg-surface: #ffffff;
-  --bg-surface-glass: rgba(255, 253, 249, 0.88);
-  --bg-card: rgba(255, 255, 255, 0.94);
-  --bg-card-hover: #faf6f0;
-  --bg-subtle: #f3ede2;
+  --bg-surface-glass: rgba(255, 255, 255, 0.88);
+  --bg-card: rgba(255, 255, 255, 0.96);
+  --bg-card-hover: #f7f9fc;
+  --bg-subtle: #eef2f8;
 
-  --border-color: rgba(168, 140, 112, 0.22);
-  --border-glow: rgba(194, 94, 26, 0.35);
-  --border-subtle: rgb(168, 140, 112);
+  --border-color: rgba(34, 50, 84, 0.14);
+  --border-glow: rgba(38, 116, 232, 0.32);
+  --border-subtle: rgba(34, 50, 84, 0.1);
 
-  --text-primary: #29221b;
-  --text-secondary: #5e5144;
-  --text-muted: #887869;
+  --text-primary: #1b1d20;
+  --text-secondary: #565d68;
+  --text-muted: #7d8490;
   --text-inverse: #ffffff;
 
-  /* Accent & Status Colors - Warm Terracotta & Honey Amber */
-  --primary: #b85614;
-  --primary-hover: #9c450b;
-  --primary-glow: rgba(184, 86, 20, 0.25);
-  --primary-gradient: linear-gradient(135deg, #c25e1a 0%, #a34610 100%);
-  --accent-gradient: linear-gradient(135deg, #d97706 0%, #c25e1a 100%);
-  --gold-gradient: linear-gradient(135deg, #d97706 0%, #b45309 100%);
+  /* One UI blue accent */
+  --primary: #2474d8;
+  --primary-hover: #145bb5;
+  --primary-glow: rgba(36, 116, 216, 0.2);
+  --primary-gradient: linear-gradient(135deg, #2f80ed 0%, #1769c2 100%);
+  --accent-gradient: linear-gradient(135deg, #5b9cf6 0%, #2474d8 100%);
+  --gold-gradient: linear-gradient(135deg, #6fa8ff 0%, #2474d8 100%);
 
   --bg-panel: #ffffff;
   --hero-bg: linear-gradient(135deg, #ffffff 0%, #f7f3eb 100%);
@@ -83,29 +83,29 @@
 
 /* Light Theme Variables */
 body.theme-light {
-  --bg-primary: #f7f4ee;
-  --bg-secondary: #eee7dc;
+  --bg-primary: #f4f6fa;
+  --bg-secondary: #e9edf5;
   --bg-surface: #ffffff;
-  --bg-surface-glass: rgba(255, 253, 249, 0.88);
-  --bg-card: rgba(255, 255, 255, 0.94);
-  --bg-card-hover: #faf6f0;
-  --bg-subtle: #f3ede2;
+  --bg-surface-glass: rgba(255, 255, 255, 0.88);
+  --bg-card: rgba(255, 255, 255, 0.96);
+  --bg-card-hover: #f7f9fc;
+  --bg-subtle: #eef2f8;
 
-  --border-color: rgba(168, 140, 112, 0.22);
-  --border-glow: rgba(194, 94, 26, 0.35);
-  --border-subtle: rgba(168, 140, 112, 0.12);
+  --border-color: rgba(34, 50, 84, 0.14);
+  --border-glow: rgba(38, 116, 232, 0.32);
+  --border-subtle: rgba(34, 50, 84, 0.1);
 
-  --text-primary: #29221b;
-  --text-secondary: #5e5144;
-  --text-muted: #887869;
+  --text-primary: #1b1d20;
+  --text-secondary: #565d68;
+  --text-muted: #7d8490;
   --text-inverse: #ffffff;
 
-  --primary: #b85614;
-  --primary-hover: #9c450b;
-  --primary-glow: rgba(184, 86, 20, 0.25);
-  --primary-gradient: linear-gradient(135deg, #c25e1a 0%, #a34610 100%);
-  --accent-gradient: linear-gradient(135deg, #d97706 0%, #c25e1a 100%);
-  --gold-gradient: linear-gradient(135deg, #d97706 0%, #b45309 100%);
+  --primary: #2474d8;
+  --primary-hover: #145bb5;
+  --primary-glow: rgba(36, 116, 216, 0.2);
+  --primary-gradient: linear-gradient(135deg, #2f80ed 0%, #1769c2 100%);
+  --accent-gradient: linear-gradient(135deg, #5b9cf6 0%, #2474d8 100%);
+  --gold-gradient: linear-gradient(135deg, #6fa8ff 0%, #2474d8 100%);
 
   --bg-panel: #ffffff;
   --hero-bg: linear-gradient(135deg, #ffffff 0%, #f7f3eb 100%);
@@ -130,29 +130,29 @@ body.theme-light {
 
 /* Dark Theme Variables (Preserved for toggle) */
 body.theme-dark {
-  --bg-primary: #0a0e1a;
-  --bg-secondary: #111827;
-  --bg-surface: #1e293b;
-  --bg-surface-glass: rgba(30, 41, 59, 0.72);
-  --bg-card: rgba(30, 41, 59, 0.55);
-  --bg-card-hover: rgba(51, 65, 85, 0.65);
-  --bg-subtle: #1e293b;
+  --bg-primary: #101114;
+  --bg-secondary: #17181c;
+  --bg-surface: #1d1f24;
+  --bg-surface-glass: rgba(29, 31, 36, 0.88);
+  --bg-card: rgba(29, 31, 36, 0.96);
+  --bg-card-hover: #272a30;
+  --bg-subtle: #22242a;
 
-  --border-color: rgba(255, 255, 255, 0.08);
-  --border-glow: rgba(99, 102, 241, 0.35);
-  --border-subtle: rgba(255, 255, 255, 0.05);
+  --border-color: rgba(255, 255, 255, 0.1);
+  --border-glow: rgba(91, 156, 246, 0.42);
+  --border-subtle: rgba(255, 255, 255, 0.06);
 
-  --text-primary: #f8fafc;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
-  --text-inverse: #0f172a;
+  --text-primary: #f4f5f7;
+  --text-secondary: #b8bdc7;
+  --text-muted: #858b96;
+  --text-inverse: #101114;
 
-  --primary: #6366f1;
-  --primary-hover: #4f46e5;
-  --primary-glow: rgba(99, 102, 241, 0.25);
-  --primary-gradient: linear-gradient(135deg, #6366f1 0%, #4338ca 100%);
-  --accent-gradient: linear-gradient(135deg, #8b5cf6 0%, #ec4899 100%);
-  --gold-gradient: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+  --primary: #6fa8ff;
+  --primary-hover: #91bcff;
+  --primary-glow: rgba(111, 168, 255, 0.22);
+  --primary-gradient: linear-gradient(135deg, #76adff 0%, #397fdc 100%);
+  --accent-gradient: linear-gradient(135deg, #9bc5ff 0%, #4c8ee8 100%);
+  --gold-gradient: linear-gradient(135deg, #9bc5ff 0%, #397fdc 100%);
 
   --bg-panel: #1e293b;
   --hero-bg: linear-gradient(135deg, rgba(30, 41, 59, 0.7) 0%, rgba(15, 23, 42, 0.95) 100%);
@@ -175,20 +175,20 @@ body.theme-dark {
   --info-bg: rgba(6, 182, 212, 0.12);
   --info-border: rgba(6, 182, 212, 0.3);
 
-  --map-control-bg: rgba(15, 23, 42, 0.5);
-  --map-banner-bg: rgba(99, 102, 241, 0.08);
-  --map-banner-border: rgba(99, 102, 241, 0.2);
+  --map-control-bg: rgba(29, 31, 36, 0.86);
+  --map-banner-bg: rgba(111, 168, 255, 0.1);
+  --map-banner-border: rgba(111, 168, 255, 0.24);
   --map-dashed-border: rgba(255, 255, 255, 0.08);
-  --room-bg: rgba(15, 23, 42, 0.7);
-  --room-bg-hover: rgba(99, 102, 241, 0.08);
-  --room-border: rgba(99, 102, 241, 0.3);
-  --room-shadow-hover: 0 4px 20px rgba(99, 102, 241, 0.2);
+  --room-bg: rgba(16, 17, 20, 0.72);
+  --room-bg-hover: rgba(111, 168, 255, 0.1);
+  --room-border: rgba(111, 168, 255, 0.32);
+  --room-shadow-hover: 0 4px 20px rgba(111, 168, 255, 0.18);
   --room-bath: #38bdf8;
 
   --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.25);
   --shadow-md: 0 4px 20px rgba(0, 0, 0, 0.35);
   --shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.45);
-  --shadow-glow: 0 0 25px rgba(99, 102, 241, 0.35);
+  --shadow-glow: 0 0 25px rgba(111, 168, 255, 0.24);
 }
 
 /* Base Styles */
@@ -207,16 +207,16 @@ body {
   display: flex;
   flex-direction: column;
   background-image:
-    radial-gradient(at 0% 0%, rgba(217, 119, 6, 0.08) 0px, transparent 50%),
-    radial-gradient(at 100% 100%, rgba(194, 94, 26, 0.06) 0px, transparent 50%);
+    radial-gradient(at 0% 0%, rgba(91, 156, 246, 0.08) 0px, transparent 50%),
+    radial-gradient(at 100% 100%, rgba(36, 116, 216, 0.05) 0px, transparent 50%);
   background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
 }
 
 body.theme-dark {
   background-image:
-    radial-gradient(at 0% 0%, rgba(99, 102, 241, 0.12) 0px, transparent 50%),
-    radial-gradient(at 100% 100%, rgba(139, 92, 246, 0.1) 0px, transparent 50%);
+    radial-gradient(at 0% 0%, rgba(111, 168, 255, 0.1) 0px, transparent 50%),
+    radial-gradient(at 100% 100%, rgba(57, 127, 220, 0.08) 0px, transparent 50%);
 }
 
 h1,
@@ -1351,6 +1351,66 @@ body.theme-dark .portal-top-bar {
   color: var(--text-secondary);
   font-size: 0.88rem;
   margin-top: 6px;
+}
+
+/* Keep the admin rules builder focused while giving the rules table room to breathe. */
+.rules-layout {
+  display: grid;
+  grid-template-columns: minmax(320px, 0.78fr) minmax(0, 1.22fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.rules-layout .card {
+  min-width: 0;
+}
+
+.rules-builder-card .card-header,
+.rules-list-card .card-header {
+  align-items: flex-start;
+  margin-bottom: 18px;
+}
+
+.rules-builder-card .card-subtitle,
+.rules-list-card .card-subtitle {
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.form-hint {
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 400;
+  margin-left: 4px;
+}
+
+.rules-table th,
+.rules-table td {
+  padding: 12px 10px;
+  vertical-align: middle;
+}
+
+.rules-table th:nth-child(1) {
+  width: 18%;
+}
+
+.rules-table th:nth-child(2) {
+  width: 17%;
+}
+
+.rules-table th:nth-child(4) {
+  width: 52px;
+  text-align: center;
+}
+
+.rules-table td:last-child {
+  text-align: center;
+}
+
+@media (max-width: 1024px) {
+  .rules-layout {
+    grid-template-columns: 1fr;
+  }
 }
 
 .demo-page-heading {
@@ -3387,4 +3447,97 @@ body.theme-dark .portal-card-btn-reg {
 .mess-star-button:focus-visible {
   outline: 3px solid var(--border-glow);
   outline-offset: 2px;
+}
+
+.semester-management-card {
+  max-width: 1080px;
+  margin: 0 auto;
+}
+
+.semester-section-label,
+.semester-action-label {
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-bottom: 10px;
+}
+
+.semester-action-area {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.8fr) minmax(420px, 1.8fr) minmax(190px, 0.7fr);
+  gap: 24px;
+  align-items: start;
+  margin-top: 8px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border-color);
+}
+
+.semester-action-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.semester-action-group > .btn,
+.semester-action-row .btn {
+  width: 100%;
+  white-space: nowrap;
+}
+
+.semester-action-group {
+  min-width: 0;
+}
+
+.semester-reset-group {
+  border-left: 1px solid var(--border-color);
+  padding-left: 24px;
+}
+
+.semester-help-text {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  line-height: 1.5;
+  margin-top: 16px;
+}
+
+@media (max-width: 900px) {
+  .semester-action-area {
+    grid-template-columns: 1fr;
+  }
+
+  .semester-action-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .semester-reset-group {
+    border-left: 0;
+    border-top: 1px solid var(--border-color);
+    padding-left: 0;
+    padding-top: 16px;
+  }
+}
+
+/* One UI surface refinements */
+body.theme-light {
+  --hero-bg: linear-gradient(135deg, #ffffff 0%, #f1f5fb 100%);
+  --hero-title-color: #1b1d20;
+  --hero-glow: radial-gradient(circle, rgba(91, 156, 246, 0.14) 0%, transparent 70%);
+  --map-control-bg: rgba(255, 255, 255, 0.9);
+  --map-dashed-border: rgba(34, 50, 84, 0.16);
+  --room-bg: #f8faff;
+  --room-bg-hover: rgba(36, 116, 216, 0.08);
+  --room-border: rgba(36, 116, 216, 0.24);
+  --room-shadow-hover: 0 4px 20px rgba(36, 116, 216, 0.14);
+  --shadow-sm: 0 2px 8px rgba(35, 55, 85, 0.06);
+  --shadow-md: 0 6px 20px rgba(35, 55, 85, 0.08);
+  --shadow-lg: 0 12px 36px rgba(35, 55, 85, 0.1);
+  --shadow-glow: 0 0 24px rgba(36, 116, 216, 0.16);
+}
+
+body.theme-dark {
+  --hero-bg: linear-gradient(135deg, rgba(29, 31, 36, 0.9) 0%, rgba(16, 17, 20, 0.98) 100%);
+  --hero-title-color: #f4f5f7;
+  --hero-glow: radial-gradient(circle, rgba(111, 168, 255, 0.16) 0%, transparent 70%);
 }

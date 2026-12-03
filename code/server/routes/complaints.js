@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import multer from 'multer';
 import { db } from '../data/db.js';
 import { notifyRecipient, notifyStudents } from '../utils/notifications.js';
+import { authenticate, requireRole } from '../middleware/auth.js';
 
 const router = express.Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -27,10 +28,17 @@ function normalizeHostel(name = '') {
   return name.trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
+function hostelKey(name = '') {
+  return normalizeHostel(name).replace(/\s*\([^)]*\)\s*/g, '').trim();
+}
+
+function sameHostel(first, second) {
+  return Boolean(first && second) && (normalizeHostel(first) === normalizeHostel(second) || hostelKey(first) === hostelKey(second));
+}
+
 function findCaretakerForHostel(hostelName) {
   const caretakers = db.find('users', user => user.role === 'caretaker');
-  const normalizedHostel = normalizeHostel(hostelName);
-  return caretakers.find(user => normalizeHostel(user.hostelName) === normalizedHostel) || null;
+  return caretakers.find(user => sameHostel(user.hostelName, hostelName)) || null;
 }
 
 function getComplaintCaretaker(complaint) {
@@ -63,9 +71,9 @@ const slaEscalationTimer = setInterval(escalateOverdueComplaints, 60 * 1000);
 slaEscalationTimer.unref();
 
 // 1. Submit Maintenance Complaint (Student)
-router.post('/maintenance', (req, res) => {
-  const { studentId, category, description } = req.body;
-  const student = db.findById('users', studentId);
+router.post('/maintenance', authenticate, requireRole('student'), (req, res) => {
+  const { category, description } = req.body;
+  const student = req.auth;
   if (!student || student.role !== 'student') return res.status(404).json({ error: 'Student not found' });
   if (!description?.trim()) return res.status(400).json({ error: 'Please describe the maintenance issue' });
 
@@ -95,14 +103,13 @@ router.post('/maintenance', (req, res) => {
 });
 
 // 2. Submit Laundry Complaint (Student)
-router.post('/laundry', photoUpload.single('photo'), (req, res) => {
-  const { studentId, studentEmail, category, description } = req.body;
-  const student = db.findById('users', studentId)
-    || db.findOne('users', user => user.role === 'student' && user.email?.toLowerCase() === studentEmail?.trim().toLowerCase());
+router.post('/laundry', authenticate, requireRole('student'), photoUpload.single('photo'), (req, res) => {
+  const { category, description } = req.body;
+  const student = req.auth;
   if (!student || student.role !== 'student') return res.status(404).json({ error: 'Student account not found. Refresh the portal and sign in again.' });
   if (!description?.trim()) return res.status(400).json({ error: 'Please describe the laundry issue' });
 
-  const laundryStaff = db.findOne('users', user => user.role === 'laundry_staff' && (!user.hostelName || normalizeHostel(user.hostelName) === normalizeHostel(student.currentHostel)));
+  const laundryStaff = db.findOne('users', user => user.role === 'laundry_staff' && (!user.hostelName || sameHostel(user.hostelName, student.currentHostel)));
   const complaint = db.insert('complaints', {
   type: 'LAUNDRY',
     category: category || 'Missing Clothing Item',
@@ -129,12 +136,13 @@ router.post('/laundry', photoUpload.single('photo'), (req, res) => {
 });
 
 // 3. Submit Parent Concern ("Report to Caretaker")
-router.post('/parent-report', (req, res) => {
-  const { parentId, studentRollNumber, category, description } = req.body;
-  const parent = db.findById('users', parentId);
-  const student = db.findOne('users', u => u.rollNumber === studentRollNumber);
+router.post('/parent-report', authenticate, requireRole('parent'), (req, res) => {
+  const { category, description } = req.body;
+  const parent = req.auth;
+  const student = db.findOne('users', u => u.rollNumber === parent.studentRollNumber);
   if (!student) return res.status(404).json({ error: 'Linked student not found' });
 
+  const caretaker = findCaretakerForHostel(student.currentHostel);
   const complaint = db.insert('complaints', {
     type: 'PARENT_CONCERN',
     category: category || 'Hostel conditions',
@@ -143,25 +151,33 @@ router.post('/parent-report', (req, res) => {
     studentRollNumber: student.rollNumber,
     studentName: student.fullName,
     hostelName: student.currentHostel,
+    caretakerId: caretaker?.id || null,
     description,
     status: 'SUBMITTED',
     createdAt: new Date().toISOString(),
     caretakerNotes: ''
   });
 
+  if (caretaker) {
+    notifyRecipient('caretaker', caretaker.id, `New parent concern ${complaint.id} for ${student.fullName} requires review.`, 'New parent concern');
+  }
   res.json({ success: true, complaint });
 });
 
 // 4. Caretaker Update Complaint Status & Notes
-router.post('/update-status', (req, res) => {
+router.post('/update-status', authenticate, requireRole('caretaker'), (req, res) => {
   const { complaintId, status, caretakerNotes } = req.body;
   const complaint = db.findById('complaints', complaintId);
-  if (!complaint) return res.status(404).json({ error: 'Complaint not found' });
+  if (!complaint || !['MAINTENANCE', 'PARENT_CONCERN'].includes(complaint.type) || complaint.caretakerId !== req.auth.id) return res.status(404).json({ error: 'Complaint not found' });
 
-  const nextStatus = status === 'RESOLVED' ? 'AWAITING_STUDENT_CONFIRMATION' : status;
-  const validStatuses = ['SUBMITTED', 'UNDER_REVIEW', 'IN_PROGRESS', 'REOPENED', 'AWAITING_STUDENT_CONFIRMATION'];
+  const nextStatus = status === 'RESOLVED'
+    ? (complaint.type === 'PARENT_CONCERN' ? 'CLOSED' : 'AWAITING_STUDENT_CONFIRMATION')
+    : status;
+  const validStatuses = complaint.type === 'PARENT_CONCERN'
+    ? ['SUBMITTED', 'UNDER_REVIEW', 'IN_PROGRESS', 'CLOSED']
+    : ['SUBMITTED', 'UNDER_REVIEW', 'IN_PROGRESS', 'REOPENED', 'AWAITING_STUDENT_CONFIRMATION'];
   if (!validStatuses.includes(nextStatus)) {
-    return res.status(400).json({ error: 'Caretakers may update progress, but only the reporting student can confirm resolution.' });
+    return res.status(400).json({ error: complaint.type === 'PARENT_CONCERN' ? 'Invalid parent concern status.' : 'Caretakers may update progress, but only the reporting student can confirm resolution.' });
   }
   if (complaint.status === 'CLOSED') {
     return res.status(409).json({ error: 'This complaint has already been confirmed resolved by the student.' });
@@ -185,9 +201,9 @@ router.post('/update-status', (req, res) => {
 });
 
 // Student confirms the repair or reopens the complaint if it is still unresolved.
-router.post('/student-resolution', (req, res) => {
-  const { complaintId, studentId, resolved } = req.body;
-  const student = db.findById('users', studentId);
+router.post('/student-resolution', authenticate, requireRole('student'), (req, res) => {
+  const { complaintId, resolved } = req.body;
+  const student = req.auth;
   if (!student || student.role !== 'student') return res.status(404).json({ error: 'Student not found' });
 
   const complaint = db.findById('complaints', complaintId);
@@ -217,9 +233,9 @@ router.post('/student-resolution', (req, res) => {
 });
 
 // The student may remind the assigned caretaker after three days without progress.
-router.post('/remind-caretaker', (req, res) => {
-  const { complaintId, studentId } = req.body;
-  const student = db.findById('users', studentId);
+router.post('/remind-caretaker', authenticate, requireRole('student'), (req, res) => {
+  const { complaintId } = req.body;
+  const student = req.auth;
   if (!student || student.role !== 'student') return res.status(404).json({ error: 'Student not found' });
 
   const complaint = db.findById('complaints', complaintId);
@@ -250,16 +266,26 @@ router.post('/remind-caretaker', (req, res) => {
 });
 
 // Dedicated laundry staff queue and updates.
-router.get('/laundry/staff/:staffId', (req, res) => {
-  const staff = db.findById('users', req.params.staffId);
+router.get('/laundry/staff/:staffId', authenticate, requireRole('laundry_staff'), (req, res) => {
+  if (req.params.staffId !== req.auth.id) return res.status(403).json({ error: 'You cannot view another staff queue' });
+  const staff = req.auth;
   if (!staff || staff.role !== 'laundry_staff') return res.status(404).json({ error: 'Laundry staff member not found' });
+
+  // Assign older complaints created before hostel-alias matching was added.
+  const unassigned = db.find('complaints', complaint =>
+    complaint.type === 'LAUNDRY' && !complaint.laundryStaffId &&
+    (!staff.hostelName || sameHostel(staff.hostelName, complaint.hostelName))
+  );
+  unassigned.forEach(complaint => { complaint.laundryStaffId = staff.id; });
+  if (unassigned.length > 0) db.save();
+
   res.json({ complaints: db.find('complaints', complaint => complaint.type === 'LAUNDRY' && complaint.laundryStaffId === staff.id) });
 });
 
-router.post('/laundry/update-status', (req, res) => {
-  const { complaintId, staffId, status, notes } = req.body;
+router.post('/laundry/update-status', authenticate, requireRole('laundry_staff'), (req, res) => {
+  const { complaintId, status, notes } = req.body;
   const complaint = db.findById('complaints', complaintId);
-  const staff = db.findById('users', staffId);
+  const staff = req.auth;
   if (!complaint || complaint.type !== 'LAUNDRY') return res.status(404).json({ error: 'Laundry issue not found' });
   if (!staff || staff.role !== 'laundry_staff' || complaint.laundryStaffId !== staff.id) return res.status(403).json({ error: 'This issue is not assigned to you' });
   const nextStatus = status === 'RESOLVED' ? 'AWAITING_STUDENT_CONFIRMATION' : status;
@@ -270,16 +296,18 @@ router.post('/laundry/update-status', (req, res) => {
 });
 
 // 5. Get Complaints for Student
-router.get('/student/:studentId', (req, res) => {
+router.get('/student/:studentId', authenticate, requireRole('student'), (req, res) => {
   const studentId = req.params.studentId;
+  if (studentId !== req.auth.id) return res.status(403).json({ error: 'You cannot view another student\'s complaints' });
   const complaints = db.find('complaints', c => c.studentId === studentId);
   res.json({ complaints });
 });
 
 // 6. Get Complaints for Hostel Caretaker
-router.get('/hostel/:hostelName', (req, res) => {
+router.get('/hostel/:hostelName', authenticate, requireRole('caretaker'), (req, res) => {
   const hostelName = normalizeHostel(req.params.hostelName);
-  const caretakerId = req.query.caretakerId;
+  const caretakerId = req.auth.id;
+  if (hostelName !== normalizeHostel(req.auth.hostelName)) return res.status(403).json({ error: 'You cannot view another hostel\'s complaints' });
   const complaints = db.find('complaints', complaint =>
     normalizeHostel(complaint.hostelName) === hostelName &&
     (!caretakerId || complaint.caretakerId === caretakerId)
@@ -288,7 +316,7 @@ router.get('/hostel/:hostelName', (req, res) => {
 });
 
 // Admin oversight: return all complaints and notify administrators once when an open complaint breaches its SLA.
-router.get('/admin/queue', (req, res) => {
+router.get('/admin/queue', authenticate, requireRole('admin'), (req, res) => {
   escalateOverdueComplaints();
   const now = Date.now();
   const complaints = db.getCollection('complaints');
@@ -301,7 +329,7 @@ router.get('/admin/queue', (req, res) => {
   res.json({ complaints: results, caretakers: users.filter(user => user.role === 'caretaker') });
 });
 
-router.post('/admin/assign', (req, res) => {
+router.post('/admin/assign', authenticate, requireRole('admin'), (req, res) => {
   const { complaintId, caretakerId } = req.body;
   const complaint = db.findById('complaints', complaintId);
   if (!complaint) return res.status(404).json({ error: 'Complaint not found' });
@@ -321,9 +349,9 @@ router.post('/admin/assign', (req, res) => {
 });
 
 // 7. Mess Feedback Routes
-router.post('/mess-feedback', (req, res) => {
-  const { studentId, mealType, category, rating, comments } = req.body;
-  const student = db.findById('users', studentId);
+router.post('/mess-feedback', authenticate, requireRole('student'), (req, res) => {
+  const { mealType, category, rating, comments } = req.body;
+  const student = req.auth;
   if (!student || student.role !== 'student') {
     return res.status(404).json({ error: 'Student not found' });
   }
@@ -358,8 +386,9 @@ router.post('/mess-feedback', (req, res) => {
   res.json({ success: true, feedback: anonymousFeedback });
 });
 
-router.get('/mess-feedback/manager/:managerId', (req, res) => {
-  const manager = db.findById('users', req.params.managerId);
+router.get('/mess-feedback/manager/:managerId', authenticate, requireRole('mess_manager'), (req, res) => {
+  if (req.params.managerId !== req.auth.id) return res.status(403).json({ error: 'You cannot view another manager\'s feedback' });
+  const manager = req.auth;
   if (!manager || manager.role !== 'mess_manager') {
     return res.status(404).json({ error: 'Mess manager not found' });
   }
@@ -373,8 +402,10 @@ router.get('/mess-feedback/manager/:managerId', (req, res) => {
   res.json({ messName, feedback });
 });
 
-router.get('/mess-feedback', (req, res) => {
+router.get('/mess-feedback', authenticate, (req, res) => {
   const messName = req.query.hostelName ? normalizeHostel(req.query.hostelName) : null;
+  const assignedMess = normalizeHostel(req.auth.messName || ((req.auth.currentHostel || req.auth.hostelName) ? `${req.auth.currentHostel || req.auth.hostelName} Mess` : ''));
+  if (messName && req.auth.role !== 'admin' && assignedMess !== messName) return res.status(403).json({ error: 'You cannot view feedback for another mess' });
   const feedback = db.find('messFeedback', item => !messName || normalizeHostel(item.hostelName) === messName)
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
     .map(({ reporterId, ...anonymousItem }) => anonymousItem);

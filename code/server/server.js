@@ -2,10 +2,12 @@
 import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
+import cookieParser from 'cookie-parser';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
 import { db } from './data/db.js';
+import { authenticate } from './middleware/auth.js';
 import authRoutes from './routes/auth.js';
 import allocationRoutes from './routes/allocation.js';
 import leaveRoutes from './routes/leaves.js';
@@ -20,7 +22,8 @@ await db.ready;
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-app.use(cors());
+app.use(cors({ origin: process.env.CLIENT_ORIGIN || true, credentials: true }));
+app.use(cookieParser());
 app.use(express.json());
 
 // Serve static frontend assets
@@ -35,24 +38,19 @@ app.use('/api/complaints', complaintRoutes);
 app.use('/api/admin', adminRoutes);
 
 // Notifications Endpoint
-app.get('/api/notifications/:role/:userId', (req, res) => {
-  const { role, userId } = req.params;
+app.get('/api/notifications/:role/:userId', authenticate, (req, res) => {
+  if (req.params.role !== req.auth.role || req.params.userId !== req.auth.id) return res.status(403).json({ error: 'You cannot view another user\'s notifications' });
   const notifications = db.find('notifications', notification =>
-    notification.recipientRole === role &&
-    (!notification.recipientId || notification.recipientId === userId)
+    notification.recipientRole === req.auth.role &&
+    (!notification.recipientId || notification.recipientId === req.auth.id)
   ).sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
   res.json({ notifications });
 });
 
-app.post('/api/notifications/read-all', (req, res) => {
-  const { role, userId } = req.body;
-  if (!role || !userId) {
-    return res.status(400).json({ error: 'role and userId are required' });
-  }
-
+app.post('/api/notifications/read-all', authenticate, (req, res) => {
   let changed = false;
   db.find('notifications', notification =>
-    notification.recipientRole === role && notification.recipientId === userId
+    notification.recipientRole === req.auth.role && notification.recipientId === req.auth.id
   ).forEach(notification => {
     if (!notification.read) {
       notification.read = true;
@@ -62,6 +60,11 @@ app.post('/api/notifications/read-all', (req, res) => {
 
   if (changed) db.save();
   res.json({ success: true });
+});
+
+// Deployment health check (must be defined before the SPA fallback).
+app.get('/api/health', (req, res) => {
+  res.json({ status: 'ok', database: db.mongoCollection ? 'mongodb' : 'file' });
 });
 
 // Root / SPA Fallback

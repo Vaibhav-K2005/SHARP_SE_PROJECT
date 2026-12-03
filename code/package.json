@@ -18,9 +18,12 @@
   "author": "Vaibhav Kansal, Ayush Kamboj, Ali Ekram, Riya Gupta",
   "license": "MIT",
   "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
     "dotenv": "^17.4.2",
     "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.3",
     "mongodb": "^7.6.0",
     "multer": "^2.5.0",
     "qrcode": "^1.5.4"

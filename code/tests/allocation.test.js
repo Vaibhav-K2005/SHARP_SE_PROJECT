@@ -83,8 +83,11 @@ test('Room Allocation - 8 Phase Workflow & Invariants', async (t) => {
   });
 
   await t.test('Section 32: Payment & Final Confirmation commits accommodation', () => {
-    const paymentResult = AllocationEngine.processPayment('cluster-21', 'student-a', 80000, 'UPI');
-    assert.strictEqual(paymentResult.success, true);
+    const paymentMembers = ['student-a', 'student-b', 'student-c', 'student-d'];
+    paymentMembers.forEach(studentId => {
+      const paymentResult = AllocationEngine.processPayment('cluster-21', studentId, 80000, 'UPI');
+      assert.strictEqual(paymentResult.success, true);
+    });
 
     const updatedCluster21 = db.findById('clusters', 'cluster-21');
     assert.strictEqual(updatedCluster21.status, 'CONFIRMED');

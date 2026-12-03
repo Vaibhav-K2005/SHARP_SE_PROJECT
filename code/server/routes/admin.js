@@ -2,12 +2,14 @@
 import express from 'express';
 import { db } from '../data/db.js';
 import { notifyStudents } from '../utils/notifications.js';
+import { authenticate, requireRole, sanitizeUser } from '../middleware/auth.js';
 
 const router = express.Router();
+router.use(authenticate, requireRole('admin'));
 
 // 1. User Management
 router.get('/users', (req, res) => {
-  const users = db.getCollection('users');
+  const users = db.getCollection('users').map(sanitizeUser);
   res.json({ users });
 });
 
@@ -15,7 +17,7 @@ router.post('/users/verify', (req, res) => {
   const { userId, verified } = req.body;
   const user = db.update('users', userId, { verified: Boolean(verified) });
   if (!user) return res.status(404).json({ error: 'User not found' });
-  res.json({ success: true, user });
+  res.json({ success: true, user: sanitizeUser(user) });
 });
 
 router.post('/users/update-cgpa', (req, res) => {
@@ -25,7 +27,7 @@ router.post('/users/update-cgpa', (req, res) => {
     cgpaVerified: true 
   });
   if (!user) return res.status(404).json({ error: 'User not found' });
-  res.json({ success: true, user });
+  res.json({ success: true, user: sanitizeUser(user) });
 });
 
 // 2. Hostel Management

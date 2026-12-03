@@ -472,3 +472,6 @@ TSWLatexianTemp*
 node_modules/
 .env
 
+# Runtime-uploaded laundry evidence; use cloud/persistent storage in production.
+code/server/uploads/*
+

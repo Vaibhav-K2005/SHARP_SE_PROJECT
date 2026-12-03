@@ -3,14 +3,23 @@ import express from 'express';
 import { randomUUID } from 'node:crypto';
 import QRCode from 'qrcode';
 import { db } from '../data/db.js';
+import { authenticate, requireRole } from '../middleware/auth.js';
 
 const router = express.Router();
 
 // 1. Submit Home Leave Request
-router.post('/home-leave', (req, res) => {
-  const { studentId, fromDate, toDate, reason } = req.body;
-  const student = db.findById('users', studentId);
+router.post('/home-leave', authenticate, requireRole('student'), (req, res) => {
+  const { fromDate, toDate, reason } = req.body;
+  const student = req.auth;
   if (!student) return res.status(404).json({ error: 'Student not found' });
+
+  const isValidDate = value => /^\\d{4}-\\d{2}-\\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`));
+  if (!isValidDate(fromDate) || !isValidDate(toDate)) {
+    return res.status(400).json({ error: 'Please provide valid departure and return dates.' });
+  }
+  if (toDate < fromDate) {
+    return res.status(400).json({ error: 'Return date cannot be before departure date.' });
+  }
 
   const newRequest = db.insert('leaveRequests', {
     type: 'HOME_LEAVE',
@@ -23,7 +32,7 @@ router.post('/home-leave', (req, res) => {
     toDate,
     reason,
     parentApproval: 'PENDING',
-    adminApproval: 'PENDING',
+    caretakerApproval: 'PENDING',
     status: 'PENDING',
     createdAt: new Date().toISOString(),
     passId: null
@@ -46,9 +55,9 @@ router.post('/home-leave', (req, res) => {
 });
 
 // 2. Submit Local Entry / Late Return Request
-router.post('/local-entry', (req, res) => {
-  const { studentId, date, startTime, endTime, reason } = req.body;
-  const student = db.findById('users', studentId);
+router.post('/local-entry', authenticate, requireRole('student'), (req, res) => {
+  const { date, startTime, endTime, reason } = req.body;
+  const student = req.auth;
   if (!student) return res.status(404).json({ error: 'Student not found' });
 
   const newRequest = db.insert('localEntryRequests', {
@@ -86,20 +95,25 @@ router.post('/local-entry', (req, res) => {
 });
 
 // 3. Parent Review Home Leave Request
-router.post('/home-leave/parent-action', (req, res) => {
-  const { requestId, action, parentName } = req.body; // action: 'APPROVE' | 'REJECT'
+router.post('/home-leave/parent-action', authenticate, requireRole('parent'), (req, res) => {
+  const { requestId, action } = req.body;
+  const parentName = req.auth.fullName;
   const request = db.findById('leaveRequests', requestId);
-  if (!request) return res.status(404).json({ error: 'Request not found' });
+  if (!request || request.studentRollNumber !== req.auth.studentRollNumber) return res.status(404).json({ error: 'Request not found' });
+  if (!['APPROVE', 'REJECT'].includes(action)) return res.status(400).json({ error: 'Choose APPROVE or REJECT' });
+  if (request.status !== 'PENDING' || request.parentApproval !== 'PENDING') return res.status(409).json({ error: 'This leave request has already been processed' });
 
   if (action === 'APPROVE') {
     request.parentApproval = 'APPROVED';
-
     request.parentApprover = parentName || 'Verified Guardian';
-    request.status = 'PENDING_ADMIN';
-    db.find('users', user => user.role === 'admin').forEach(admin => db.insert('notifications', {
-      recipientRole: 'admin', recipientId: admin.id, title: 'Home leave approval required',
+    request.status = 'PENDING_CARETAKER';
+    const caretaker = db.findOne('users', user =>
+      user.role === 'caretaker' && user.hostelName?.toLowerCase() === request.hostelName?.toLowerCase()
+    );
+    if (caretaker) db.insert('notifications', {
+      recipientRole: 'caretaker', recipientId: caretaker.id, title: 'Home leave approval required',
       message: `${request.studentName} has a parent-approved home leave request to review.`, timestamp: new Date().toISOString(), read: false
-    }));
+    });
   } else {
     request.parentApproval = 'REJECTED';
     request.status = 'REJECTED';
@@ -110,8 +124,9 @@ router.post('/home-leave/parent-action', (req, res) => {
 });
 
 // Admin / Warden review of a parent-approved home leave request.
-router.post('/home-leave/admin-action', (req, res) => {
-  const { requestId, action, adminName } = req.body;
+router.post('/home-leave/admin-action', authenticate, requireRole('admin'), (req, res) => {
+  const { requestId, action } = req.body;
+  const adminName = req.auth.fullName;
   const request = db.findById('leaveRequests', requestId);
   if (!request) return res.status(404).json({ error: 'Request not found' });
   if (request.parentApproval !== 'APPROVED' || request.status !== 'PENDING_ADMIN') return res.status(409).json({ error: 'This leave request is not awaiting admin approval' });
@@ -127,15 +142,51 @@ router.post('/home-leave/admin-action', (req, res) => {
   res.json({ success: true, request, pass });
 });
 
-router.get('/admin/home-leaves', (req, res) => {
+// Caretaker completes the second approval for home leave.
+router.post('/home-leave/caretaker-action', authenticate, requireRole('caretaker'), (req, res) => {
+  const { requestId, action } = req.body;
+  const caretakerName = req.auth.fullName;
+  const request = db.findById('leaveRequests', requestId);
+  if (!request || request.hostelName?.toLowerCase() !== req.auth.hostelName?.toLowerCase()) return res.status(404).json({ error: 'Request not found' });
+  if (!['APPROVE', 'REJECT'].includes(action)) return res.status(400).json({ error: 'Choose APPROVE or REJECT' });
+  if (request.status !== 'PENDING_CARETAKER' || request.caretakerApproval !== 'PENDING') return res.status(409).json({ error: 'This home leave request has already been processed or is not awaiting caretaker approval' });
+
+  request.caretakerApproval = action === 'APPROVE' ? 'APPROVED' : 'REJECTED';
+  request.caretakerApprover = caretakerName || 'Hostel Caretaker';
+  if (action === 'REJECT') {
+    request.status = 'REJECTED';
+    db.save();
+    return res.json({ success: true, request });
+  }
+
+  request.status = 'APPROVED';
+  const pass = db.insert('passes', {
+    id: `PASS-HOME-${Date.now().toString().slice(-4)}`,
+    passType: 'HOME_LEAVE', studentId: request.studentId, studentName: request.studentName,
+    studentRollNumber: request.studentRollNumber, hostel: request.hostelName, roomNumber: request.roomNumber,
+    date: `${request.fromDate} to ${request.toDate}`, startTime: 'Departure', endTime: 'Return',
+    purpose: `Home Leave: ${request.reason}`,
+    parentApproval: `Approved by Parent (${request.parentApprover || 'Parent'})`,
+    caretakerApproval: `Approved by Caretaker (${request.caretakerApprover})`,
+    status: 'ACTIVE', qrToken: randomUUID(), issuedAt: new Date().toISOString()
+  });
+  request.passId = pass.id;
+  db.save();
+  res.json({ success: true, request, pass });
+});
+
+router.get('/admin/home-leaves', authenticate, requireRole('admin'), (req, res) => {
   res.json({ requests: db.find('leaveRequests', request => request.status === 'PENDING_ADMIN') });
 });
 
 // 4. Parent Review Local Entry Request (First part of dual approval)
-router.post('/local-entry/parent-action', (req, res) => {
-  const { requestId, action, parentName } = req.body; // action: 'APPROVE' | 'REJECT'
+router.post('/local-entry/parent-action', authenticate, requireRole('parent'), (req, res) => {
+  const { requestId, action } = req.body;
+  const parentName = req.auth.fullName;
   const request = db.findById('localEntryRequests', requestId);
-  if (!request) return res.status(404).json({ error: 'Request not found' });
+  if (!request || request.studentRollNumber !== req.auth.studentRollNumber) return res.status(404).json({ error: 'Request not found' });
+  if (!['APPROVE', 'REJECT'].includes(action)) return res.status(400).json({ error: 'Choose APPROVE or REJECT' });
+  if (request.status === 'REJECTED' || request.status === 'APPROVED' || request.parentApproval !== 'PENDING') return res.status(409).json({ error: 'This parent approval has already been processed' });
 
   if (action === 'APPROVE') {
     request.parentApproval = 'APPROVED';
@@ -155,10 +206,13 @@ router.post('/local-entry/parent-action', (req, res) => {
 });
 
 // 5. Caretaker Review Local Entry Request (Second part of dual approval)
-router.post('/local-entry/caretaker-action', (req, res) => {
-  const { requestId, action, caretakerName } = req.body; // action: 'APPROVE' | 'REJECT'
+router.post('/local-entry/caretaker-action', authenticate, requireRole('caretaker'), (req, res) => {
+  const { requestId, action } = req.body;
+  const caretakerName = req.auth.fullName;
   const request = db.findById('localEntryRequests', requestId);
-  if (!request) return res.status(404).json({ error: 'Request not found' });
+  if (!request || request.hostelName?.toLowerCase() !== req.auth.hostelName?.toLowerCase()) return res.status(404).json({ error: 'Request not found' });
+  if (!['APPROVE', 'REJECT'].includes(action)) return res.status(400).json({ error: 'Choose APPROVE or REJECT' });
+  if (request.status === 'REJECTED' || request.status === 'APPROVED' || request.caretakerApproval !== 'PENDING') return res.status(409).json({ error: 'This caretaker approval has already been processed' });
 
   if (action === 'APPROVE') {
     request.caretakerApproval = 'APPROVED';
@@ -202,18 +256,29 @@ function generateLocalEntryPass(request, parentName, caretakerName) {
 }
 
 // Render a scannable QR code for an issued pass. The QR payload is the pass's unique random token.
-router.get('/passes/:passId/qr', async (req, res, next) => {
+router.post('/passes/verify', authenticate, requireRole('admin', 'caretaker'), (req, res) => {
+  const token = req.body.qrToken?.trim();
+  if (!token) return res.status(400).json({ error: 'QR token is required' });
+  const pass = db.findOne('passes', item => item.qrToken === token);
+  if (!pass || pass.status !== 'ACTIVE') return res.status(404).json({ valid: false, error: 'Invalid or inactive pass' });
+  if (req.auth.role === 'caretaker' && pass.hostel?.toLowerCase() !== req.auth.hostelName?.toLowerCase()) return res.status(403).json({ valid: false, error: 'This pass is not for your hostel' });
+  res.json({ valid: true, pass: { id: pass.id, passType: pass.passType, studentName: pass.studentName, studentRollNumber: pass.studentRollNumber, hostel: pass.hostel, roomNumber: pass.roomNumber, date: pass.date, startTime: pass.startTime, endTime: pass.endTime, purpose: pass.purpose, status: pass.status } });
+});
+
+router.get('/passes/:passId/qr', authenticate, async (req, res, next) => {
   try {
     const pass = db.findById('passes', req.params.passId);
-    if (!pass || !pass.qrToken) return res.status(404).json({ error: 'Pass not found' });
+    const permitted = pass && (req.auth.role === 'admin' || (req.auth.role === 'student' && pass.studentId === req.auth.id) || (req.auth.role === 'parent' && pass.studentRollNumber === req.auth.studentRollNumber));
+    if (!permitted || !pass.qrToken) return res.status(404).json({ error: 'Pass not found' });
     const svg = await QRCode.toString(pass.qrToken, { type: 'svg', errorCorrectionLevel: 'M', margin: 1, width: 220 });
     res.type('image/svg+xml').send(svg);
   } catch (error) { next(error); }
 });
 
 // 6. Get Requests for Student
-router.get('/student/:studentId', (req, res) => {
+router.get('/student/:studentId', authenticate, (req, res) => {
   const studentId = req.params.studentId;
+  if (req.auth.role !== 'admin' && (req.auth.role !== 'student' || req.auth.id !== studentId)) return res.status(403).json({ error: 'You cannot view these requests' });
   const leaves = db.find('leaveRequests', l => l.studentId === studentId);
   const entries = db.find('localEntryRequests', e => e.studentId === studentId);
   const passes = db.find('passes', p => p.studentId === studentId);
@@ -226,8 +291,9 @@ router.get('/student/:studentId', (req, res) => {
 });
 
 // 7. Get Requests for Parent (by student roll number)
-router.get('/parent/:rollNumber', (req, res) => {
+router.get('/parent/:rollNumber', authenticate, requireRole('parent'), (req, res) => {
   const rollNumber = req.params.rollNumber;
+  if (rollNumber !== req.auth.studentRollNumber) return res.status(403).json({ error: 'You cannot view these requests' });
   const leaves = db.find('leaveRequests', l => l.studentRollNumber === rollNumber);
   const entries = db.find('localEntryRequests', e => e.studentRollNumber === rollNumber);
   const passes = db.find('passes', p => p.studentRollNumber === rollNumber);
@@ -240,10 +306,12 @@ router.get('/parent/:rollNumber', (req, res) => {
 });
 
 // 8. Get Requests for Caretaker (by hostel)
-router.get('/caretaker/:hostelName', (req, res) => {
+router.get('/caretaker/:hostelName', authenticate, requireRole('caretaker'), (req, res) => {
   const hostelName = req.params.hostelName;
+  if (hostelName.toLowerCase() !== req.auth.hostelName?.toLowerCase()) return res.status(403).json({ error: 'You cannot view another hostel\'s requests' });
   const entries = db.find('localEntryRequests', e => e.hostelName.toLowerCase() === hostelName.toLowerCase());
-  res.json({ localEntries: entries });
+  const homeLeaves = db.find('leaveRequests', e => e.hostelName?.toLowerCase() === hostelName.toLowerCase());
+  res.json({ localEntries: entries, homeLeaves });
 });
 
 export default router;

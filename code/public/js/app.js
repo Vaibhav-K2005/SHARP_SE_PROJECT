@@ -172,14 +172,14 @@ class SharpApp {
 
     mount.innerHTML = `
       <div class="demo-debug-dropdown" id="demo-debug-dropdown">
-        <button class="demo-debug-trigger" id="btn-debug-switcher" title="Debug-only quick user switcher">
-          <span><i class="fa-solid fa-bug"></i> Debug User</span>
+        <button class="demo-debug-trigger" id="btn-debug-switcher" title="Quick account switcher">
+          <span><i class="fa-solid fa-bolt"></i> Quick Account</span>
           <strong>${activePill ? activePill.label : 'Select account'}</strong>
           <i class="fa-solid fa-chevron-down"></i>
         </button>
         <div class="demo-debug-menu" id="demo-debug-menu">
           ${pills.map((p, idx) => `
-            <button class="demo-role-btn ${this.currentUser?.id === p.user?.id ? 'active' : ''}" data-idx="${idx}" title="Debug login as ${p.user.email}">
+            <button class="demo-role-btn ${this.currentUser?.id === p.user?.id ? 'active' : ''}" data-idx="${idx}" title="Sign in as ${p.user.email}">
               <span>${p.label}</span>
               <small>${p.user.email}</small>
             </button>
@@ -202,13 +202,18 @@ class SharpApp {
     });
 
     mount.querySelectorAll('.demo-role-btn').forEach(btn => {
-      btn.addEventListener('click', (event) => {
+      btn.addEventListener('click', async (event) => {
         event.stopPropagation();
         const idx = Number(btn.getAttribute('data-idx'));
-        if (pills[idx]?.user) {
-          this.switchUser(pills[idx].user);
+        const selected = pills[idx]?.user;
+        if (!selected) return;
+        try {
+          const res = await fetch('/api/auth/demo-login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: selected.id }) });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Quick sign-in is unavailable');
+          this.switchUser(data.user);
           this.renderDemoRolePills();
-        }
+        } catch (error) { this.toast(error.message, 'danger'); }
       });
     });
 
@@ -242,7 +247,7 @@ class SharpApp {
             <span class="hero-gradient-text">Hostel Portal</span>
           </h1>
           <p class="hero-desc">
-            Choose a role to sign in or create a demo account. The debug switcher in the top bar is only for quick testing and bypasses manual login.
+            Choose a role to sign in or create an account. The quick account switcher in the top bar is available for testing and bypasses manual login.
           </p>
           <div class="hero-actions">
             <button class="hero-btn-primary" id="btn-hero-login">
@@ -308,10 +313,10 @@ class SharpApp {
               </div>
               <h3 class="portal-card-title">Student Portal</h3>
               <p class="portal-card-desc">
-                Register with your official @thapar.edu email. Enter your 10-digit roll number to auto-derive academic year, choose pre-allocation roommate preferences, pick suites on the airline-style seat map, and download digital QR gate passes.
+                Register with your email and password. Enter your 10-digit roll number to auto-derive academic year, choose pre-allocation roommate preferences, pick suites on the airline-style seat map, and download digital QR gate passes.
               </p>
               <div class="portal-card-features">
-                <div class="portal-card-feature-item"><i class="fa-solid fa-check"></i> Official @thapar.edu OTP Verification</div>
+                <div class="portal-card-feature-item"><i class="fa-solid fa-check"></i> Secure Email and Password Login</div>
                 <div class="portal-card-feature-item"><i class="fa-solid fa-check"></i> 8-Floor Airline-Style Room Selection</div>
                 <div class="portal-card-feature-item"><i class="fa-solid fa-check"></i> Digital QR Gate Passes & Maintenance Desk</div>
               </div>
@@ -474,6 +479,7 @@ class SharpApp {
   }
 
   logout() {
+    fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
     if (this.notificationTimer) clearInterval(this.notificationTimer);
     this.notificationTimer = null;
     this.currentUser = null;
@@ -525,7 +531,7 @@ class SharpApp {
       btnReset.addEventListener('click', async () => {
         if (confirm('Reset system data to initial clean database state?')) {
           await fetch('/api/admin/reset-data', { method: 'POST' });
-          this.toast('Database restored to clean initial state (0 test users)!', 'success');
+          this.toast('Database restored to its initial state.', 'success');
           await this.fetchDemoUsers();
           await this.refreshHeaderBadge();
           this.renderHomePage();
@@ -626,7 +632,7 @@ class SharpApp {
           </span>
           <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px;">
             ${allUsers.map(u => `
-              <button class="btn btn-secondary btn-sm btn-quick-login" data-role="${u.role}" data-email="${u.email}" style="font-size: 0.72rem; padding: 3px 8px;">
+              <button class="btn btn-secondary btn-sm btn-quick-login" data-role="${u.role}" data-identifier="${u.role === 'student' ? u.rollNumber : u.email}" style="font-size: 0.72rem; padding: 3px 8px;">
                 <strong>${u.fullName}</strong> (${u.role.toUpperCase()})
               </button>
             `).join('')}
@@ -635,7 +641,9 @@ class SharpApp {
       `;
     }
 
-    const defaultEmail = initialRole === 'admin' ? 'admin@thapar.edu' : (allUsers.find(u => u.role === initialRole)?.email || '');
+    const defaultIdentifier = initialRole === 'student'
+      ? (allUsers.find(u => u.role === 'student')?.rollNumber || '')
+      : (initialRole === 'admin' ? 'admin@thapar.edu' : (allUsers.find(u => u.role === initialRole)?.email || '')); 
 
     const modalBody = `
       <div class="form-group">
@@ -651,9 +659,10 @@ class SharpApp {
       </div>
 
       <div class="form-group">
-        <label class="form-label">Registered Email Address</label>
-        <input type="email" id="login-email" class="form-input" placeholder="e.g. name@thapar.edu" value="${defaultEmail}">
+        <label class="form-label" id="login-identifier-label">${initialRole === 'student' ? 'Roll Number' : 'Registered Email Address'}</label>
+        <input type="text" id="login-identifier" class="form-input" value="${defaultIdentifier}">
       </div>
+      <div class="form-group"><label class="form-label">Password</label><input type="password" id="login-password" class="form-input" autocomplete="current-password"></div>
 
       ${quickPicksHtml}
     `;
@@ -664,10 +673,11 @@ class SharpApp {
         class: 'btn-primary',
         onClick: async () => {
           const role = document.getElementById('login-role').value;
-          const email = document.getElementById('login-email').value.trim();
+          const identifier = document.getElementById('login-identifier').value.trim();
+          const password = document.getElementById('login-password').value;
 
-          if (!email) {
-            this.toast('Please enter your registered email address', 'warning');
+          if (!identifier || !password) {
+            this.toast(`Please enter your ${role === 'student' ? 'roll number' : 'email address'} and password`, 'warning');
             return;
           }
 
@@ -675,7 +685,7 @@ class SharpApp {
             const res = await fetch('/api/auth/login', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ role, email })
+              body: JSON.stringify({ role, identifier, password })
             });
             const data = await res.json();
             if (!res.ok) throw new Error(data.error);
@@ -689,16 +699,31 @@ class SharpApp {
       }
     ]);
 
+    document.getElementById('login-role')?.addEventListener('change', event => {
+      const label = document.getElementById('login-identifier-label');
+      const input = document.getElementById('login-identifier');
+      const role = event.target.value;
+      if (label) label.textContent = role === 'student' ? 'Roll Number' : 'Registered Email Address';
+      if (input) {
+        input.type = role === 'student' ? 'text' : 'email';
+        input.value = role === 'student'
+          ? (students[0]?.rollNumber || '')
+          : (role === 'admin' ? 'admin@thapar.edu' : (allUsers.find(user => user.role === role)?.email || ''));
+      }
+    });
+
     // Attach quick login clicks
     setTimeout(() => {
       document.querySelectorAll('.btn-quick-login').forEach(btn => {
         btn.addEventListener('click', () => {
           const role = btn.getAttribute('data-role');
-          const email = btn.getAttribute('data-email');
+          const identifier = btn.getAttribute('data-identifier');
           const sel = document.getElementById('login-role');
-          const inp = document.getElementById('login-email');
+          const inp = document.getElementById('login-identifier');
+          const label = document.getElementById('login-identifier-label');
           if (sel) sel.value = role;
-          if (inp) inp.value = email;
+          if (inp) inp.value = identifier;
+          if (label) label.textContent = role === 'student' ? 'Roll Number' : 'Registered Email Address';
         });
       });
     }, 50);
@@ -708,7 +733,6 @@ class SharpApp {
   // REGISTRATION MODAL (Student, Parent, Caretaker)
   // ═══════════════════════════════════════════════════════
   openRegisterModal(initialRole = 'student') {
-    let verifiedEmail = null;
     let selectedRole = initialRole;
 
     const modalBody = `
@@ -726,50 +750,21 @@ class SharpApp {
         <button id="tab-reg-mess-manager" class="btn btn-sm ${initialRole === 'mess_manager' ? 'btn-primary' : 'btn-secondary'}" style="flex: 1;">
           <i class="fa-solid fa-utensils"></i> Mess Manager
         </button>
+        <button id="tab-reg-laundry" class="btn btn-sm ${initialRole === 'laundry_staff' ? 'btn-primary' : 'btn-secondary'}" style="flex: 1;">
+          <i class="fa-solid fa-shirt"></i> Laundry Staff
+        </button>
       </div>
+      <div class="form-group"><label class="form-label">Create Password *</label><input type="password" id="register-password" class="form-input" minlength="8" autocomplete="new-password"><p style="font-size:.75rem;color:var(--text-muted);margin:6px 0 0;">Use at least 8 characters.</p></div>
 
       <!-- ================= 1. STUDENT REGISTRATION WORKFLOW ================= -->
       <div id="section-student-reg" style="display: ${initialRole === 'student' ? 'block' : 'none'};">
-        <!-- Step 1: Real Thapar Email & Verification -->
-        <div id="step-student-verify" style="background: var(--bg-card-hover); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 18px; margin-bottom: 18px;">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-            <strong style="font-size: 0.95rem; color: var(--primary);">
-              <i class="fa-solid fa-envelope-circle-check"></i> Step 1: Official Email Verification
-            </strong>
-            <span id="badge-email-status" class="status-pill warning">Pending Verification</span>
-          </div>
-          <p style="font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 14px;">
-            Students must register using an official institutional email ending with <strong>@thapar.edu</strong>.
-          </p>
-
+        <!-- Student account email and profile details -->
+        <div id="step-student-details" style="display: block; background: var(--bg-card-hover); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 18px;">
           <div class="form-group">
-            <label class="form-label">Official Thapar Email Address</label>
-            <div style="display: flex; gap: 8px;">
-              <input type="email" id="student-thapar-email" class="form-input" placeholder="e.g. student.demo@thapar.edu" style="font-family: var(--font-mono);">
-              <button class="btn btn-primary btn-sm" id="btn-student-send-otp" style="white-space: nowrap;">
-                <i class="fa-solid fa-paper-plane"></i> Send OTP
-              </button>
-            </div>
+            <label class="form-label">Email Address *</label>
+            <input type="email" id="student-thapar-email" class="form-input" autocomplete="email">
+            <small style="color: var(--text-muted);">Use this email together with your password to sign in.</small>
           </div>
-
-          <!-- OTP Box -->
-          <div id="student-otp-box" style="display: none; margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--border-color);">
-            <div id="student-otp-alert" style="background: rgba(184,86,20,0.1); border: 1px solid var(--border-glow); padding: 10px 14px; border-radius: var(--radius-sm); margin-bottom: 12px; font-size: 0.82rem; color: var(--primary);">
-            </div>
-            <div class="form-group">
-              <label class="form-label">Enter 6-Digit Verification Code</label>
-              <div style="display: flex; gap: 8px;">
-                <input type="text" id="student-otp-code" class="form-input" placeholder="e.g. 123456" maxlength="6" style="font-family: var(--font-mono); font-size: 1.1rem; letter-spacing: 0.2em; text-align: center;">
-                <button class="btn btn-success btn-sm" id="btn-student-verify-otp" style="white-space: nowrap;">
-                  <i class="fa-solid fa-check-double"></i> Verify Code
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Step 2: Student & Parent Details -->
-        <div id="step-student-details" style="display: none; background: var(--bg-card-hover); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 18px;">
           <div style="margin-bottom: 14px;">
             <strong style="font-size: 0.95rem; color: var(--success);">
               <i class="fa-solid fa-id-card"></i> Step 2: Complete Student Profile & Parent Details
@@ -784,12 +779,12 @@ class SharpApp {
             <div class="grid-2" style="margin-top: 10px;">
               <div class="form-group">
                 <label class="form-label">Student Full Name *</label>
-                <input type="text" id="stu-fullname" class="form-input" placeholder="e.g. Aarav Mehta">
+                <input type="text" id="stu-fullname" class="form-input">
               </div>
               <div class="form-group">
                 <label class="form-label">10-Digit Roll Number *</label>
-                <input type="text" id="stu-rollno" class="form-input" placeholder="e.g. 1024260001" style="font-family: var(--font-mono);">
-                <small id="stu-roll-derived-hint" style="color: var(--primary); font-size: 0.72rem; display: block; margin-top: 4px;"></small>
+                <input type="text" id="stu-rollno" class="form-input" style="font-family: var(--font-mono);">
+
               </div>
             </div>
 
@@ -805,7 +800,7 @@ class SharpApp {
               </div>
               <div class="form-group">
                 <label class="form-label">Course / Branch *</label>
-                <input type="text" id="stu-course" class="form-input" value="B.Tech Computer Science" placeholder="e.g. B.Tech Computer Engineering">
+                <input type="text" id="stu-course" class="form-input" value="B.Tech Computer Science">
               </div>
             </div>
 
@@ -820,28 +815,28 @@ class SharpApp {
               <div class="form-group">
                 <label class="form-label">Current Living Hostel *</label>
                 <select id="stu-hostel" class="form-select">
-                  <option value="Hostel A (Agira Hall)">Hostel A (Agira Hall)</option>
-                  <option value="Hostel M (Anantam Hall)">Hostel M (Anantam Hall)</option>
-                  <option value="Hostel O" selected>Hostel O</option>
-                  <option value="Hostel B">Hostel B</option>
-                  <option value="Hostel J">Hostel J</option>
-                  <option value="Hostel H">Hostel H</option>
-                  <option value="Hostel Q">Hostel Q (Girls)</option>
-                  <option value="Hostel N">Hostel N (Girls)</option>
-                  <option value="Hostel E">Hostel E (Girls)</option>
-                  <option value="Hostel F">Hostel F (First Year)</option>
-                  <option value="Hostel G">Hostel G (First Year)</option>
+                  <option value="Hostel A (Agira Hall)" data-gender="Male" data-years="3,4">Hostel A (Agira Hall)</option>
+                  <option value="Hostel M (Anantam Hall)" data-gender="Male" data-years="3,4">Hostel M (Anantam Hall)</option>
+                  <option value="Hostel O" data-gender="Male" data-years="2,3,4" selected>Hostel O</option>
+                  <option value="Hostel B" data-gender="Male" data-years="2,3,4">Hostel B</option>
+                  <option value="Hostel J" data-gender="Male" data-years="2,3,4">Hostel J</option>
+                  <option value="Hostel H" data-gender="Male" data-years="2,3,4">Hostel H</option>
+                  <option value="Hostel Q" data-gender="Female" data-years="2,3,4">Hostel Q (Girls)</option>
+                  <option value="Hostel N" data-gender="Female" data-years="2,3,4">Hostel N (Girls)</option>
+                  <option value="Hostel E" data-gender="Female" data-years="2,3,4">Hostel E (Girls)</option>
+                  <option value="Hostel F" data-gender="Male" data-years="1">Hostel F (First Year)</option>
+                  <option value="Hostel G" data-gender="Female" data-years="1">Hostel G (First Year)</option>
                 </select>
               </div>
               <div class="form-group">
                 <label class="form-label">Room Number</label>
-                <input type="text" id="stu-room" class="form-input" value="101" placeholder="e.g. 101">
+                <input type="text" id="stu-room" class="form-input" value="101">
               </div>
             </div>
 
             <div class="form-group">
               <label class="form-label">Current Academic CGPA</label>
-              <input type="number" step="0.01" id="stu-cgpa" class="form-input" value="8.50" placeholder="e.g. 8.50">
+              <input type="number" step="0.01" id="stu-cgpa" class="form-input" value="8.50">
             </div>
           </div>
 
@@ -853,16 +848,16 @@ class SharpApp {
             <div class="grid-2" style="margin-top: 10px;">
               <div class="form-group">
                 <label class="form-label">Parent / Guardian Full Name *</label>
-                <input type="text" id="stu-parent-name" class="form-input" placeholder="e.g. Mr. Demo Guardian">
+                <input type="text" id="stu-parent-name" class="form-input">
               </div>
               <div class="form-group">
                 <label class="form-label">Parent Email Address *</label>
-                <input type="email" id="stu-parent-email" class="form-input" placeholder="e.g. guardian.demo@example.com">
+                <input type="email" id="stu-parent-email" class="form-input">
               </div>
             </div>
             <div class="form-group">
               <label class="form-label">Parent Contact Phone *</label>
-              <input type="text" id="stu-parent-phone" class="form-input" placeholder="e.g. +91 94140 12345">
+              <input type="text" id="stu-parent-phone" class="form-input">
             </div>
           </div>
 
@@ -870,11 +865,11 @@ class SharpApp {
           <div class="grid-2">
             <div class="form-group">
               <label class="form-label">Student Phone Number</label>
-              <input type="text" id="stu-phone" class="form-input" placeholder="+91 98765 43210">
+              <input type="text" id="stu-phone" class="form-input">
             </div>
             <div class="form-group">
               <label class="form-label">Home Address</label>
-              <input type="text" id="stu-address" class="form-input" placeholder="City, State">
+              <input type="text" id="stu-address" class="form-input">
             </div>
           </div>
 
@@ -897,7 +892,7 @@ class SharpApp {
           <div class="form-group">
             <label class="form-label">Student's Official Roll Number *</label>
             <div style="display: flex; gap: 8px;">
-              <input type="text" id="parent-student-roll" class="form-input" placeholder="e.g. 1024260001" style="font-family: var(--font-mono); text-transform: uppercase;">
+              <input type="text" id="parent-student-roll" class="form-input" style="font-family: var(--font-mono); text-transform: uppercase;">
               <button class="btn btn-secondary btn-sm" id="btn-parent-lookup-student" style="white-space: nowrap;">
                 <i class="fa-solid fa-magnifying-glass"></i> Verify Student
               </button>
@@ -911,17 +906,17 @@ class SharpApp {
           <div class="grid-2">
             <div class="form-group">
               <label class="form-label">Parent Full Name *</label>
-              <input type="text" id="parent-fullname" class="form-input" placeholder="e.g. Mr. Demo Guardian">
+              <input type="text" id="parent-fullname" class="form-input">
             </div>
             <div class="form-group">
               <label class="form-label">Parent Email ID *</label>
-              <input type="email" id="parent-email" class="form-input" placeholder="e.g. guardian.demo@example.com">
+              <input type="email" id="parent-email" class="form-input">
             </div>
           </div>
 
           <div class="form-group">
             <label class="form-label">Parent Contact Phone</label>
-            <input type="text" id="parent-phone" class="form-input" placeholder="e.g. +91 94140 12345">
+            <input type="text" id="parent-phone" class="form-input">
           </div>
 
           <button class="btn btn-primary" id="btn-parent-submit-final" style="width: 100%; margin-top: 10px;">
@@ -943,11 +938,11 @@ class SharpApp {
           <div class="grid-2">
             <div class="form-group">
               <label class="form-label">Caretaker Full Name *</label>
-              <input type="text" id="caretaker-fullname" class="form-input" placeholder="e.g. Ms. Demo Caretaker">
+              <input type="text" id="caretaker-fullname" class="form-input">
             </div>
             <div class="form-group">
               <label class="form-label">Official Email ID *</label>
-              <input type="email" id="caretaker-email" class="form-input" placeholder="e.g. caretaker.demo@thapar.edu">
+              <input type="email" id="caretaker-email" class="form-input">
             </div>
           </div>
 
@@ -970,7 +965,7 @@ class SharpApp {
             </div>
             <div class="form-group">
               <label class="form-label">Contact Phone Number</label>
-              <input type="text" id="caretaker-phone" class="form-input" placeholder="+91 98765 43210">
+              <input type="text" id="caretaker-phone" class="form-input">
             </div>
           </div>
 
@@ -990,11 +985,11 @@ class SharpApp {
           <div class="grid-2">
             <div class="form-group">
               <label class="form-label">Full Name *</label>
-              <input type="text" id="mess-manager-fullname" class="form-input" placeholder="e.g. Mess Manager">
+              <input type="text" id="mess-manager-fullname" class="form-input">
             </div>
             <div class="form-group">
               <label class="form-label">Official Email ID *</label>
-              <input type="email" id="mess-manager-email" class="form-input" placeholder="e.g. manager@thapar.edu">
+              <input type="email" id="mess-manager-email" class="form-input">
             </div>
           </div>
           <div class="grid-2">
@@ -1016,13 +1011,37 @@ class SharpApp {
             </div>
             <div class="form-group">
               <label class="form-label">Contact Phone Number</label>
-              <input type="text" id="mess-manager-phone" class="form-input" placeholder="+91 98765 43210">
+              <input type="text" id="mess-manager-phone" class="form-input">
             </div>
           </div>
           <button class="btn btn-primary" id="btn-mess-manager-submit" style="width: 100%; margin-top: 10px;">
             <i class="fa-solid fa-utensils"></i> Register & Open Mess Manager Portal
           </button>
         </div>
+      </div>
+
+      <div id="section-laundry-reg" style="display: ${initialRole === 'laundry_staff' ? 'block' : 'none'};">
+        <div style="background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 18px;">
+          <strong style="font-size: .95rem; color: var(--primary); display: block; margin-bottom: 12px;"><i class="fa-solid fa-shirt"></i> Laundry Staff Registration</strong>
+          <div class="form-group"><label class="form-label">Full Name *</label><input type="text" id="laundry-staff-fullname" class="form-input"></div>
+          <div class="form-group"><label class="form-label">Email *</label><input type="email" id="laundry-staff-email" class="form-input"></div>
+          <div class="form-group"><label class="form-label">Assigned Hostel</label><select id="laundry-staff-hostel" class="form-select">
+            <option value="">Select hostel</option>
+            <option value="Hostel A (Agira Hall)">A</option>
+            <option value="Hostel B">B</option>
+            <option value="Hostel E">E</option>
+            <option value="Hostel F (First Year Boys)">F</option>
+            <option value="Hostel G">G</option>
+            <option value="Hostel H">H</option>
+            <option value="Hostel J">J</option>
+            <option value="Hostel M (Anantam Hall)">M</option>
+            <option value="Hostel N">N</option>
+            <option value="Hostel O">O</option>
+            <option value="Hostel Q">Q</option>
+          </select></div>
+          <div class="form-group"><label class="form-label">Phone</label><input type="text" id="laundry-staff-phone" class="form-input"></div>
+        </div>
+        <button class="btn btn-primary" id="btn-laundry-staff-submit" style="width:100%;margin-top:10px;"><i class="fa-solid fa-shirt"></i> Register & Open Laundry Portal</button>
       </div>
     `;
 
@@ -1033,7 +1052,9 @@ class SharpApp {
     const tabPar = document.getElementById('tab-reg-parent');
     const tabCar = document.getElementById('tab-reg-caretaker');
     const tabMessManager = document.getElementById('tab-reg-mess-manager');
+    const tabLaundry = document.getElementById('tab-reg-laundry');
     const secMessManager = document.getElementById('section-mess-manager-reg');
+    const secLaundry = document.getElementById('section-laundry-reg');
     const secStu = document.getElementById('section-student-reg');
     const secPar = document.getElementById('section-parent-reg');
     const secCar = document.getElementById('section-caretaker-reg');
@@ -1044,22 +1065,60 @@ class SharpApp {
       tabPar.className = role === 'parent' ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-secondary';
       tabCar.className = role === 'caretaker' ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-secondary';
       tabMessManager.className = role === 'mess_manager' ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-secondary';
+      tabLaundry.className = role === 'laundry_staff' ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-secondary';
 
       secStu.style.display = role === 'student' ? 'block' : 'none';
       secPar.style.display = role === 'parent' ? 'block' : 'none';
       secCar.style.display = role === 'caretaker' ? 'block' : 'none';
       secMessManager.style.display = role === 'mess_manager' ? 'block' : 'none';
+      secLaundry.style.display = role === 'laundry_staff' ? 'block' : 'none';
     };
 
     tabStu?.addEventListener('click', () => selectTab('student'));
     tabPar?.addEventListener('click', () => selectTab('parent'));
     tabCar?.addEventListener('click', () => selectTab('caretaker'));
     tabMessManager?.addEventListener('click', () => selectTab('mess_manager'));
+    tabLaundry?.addEventListener('click', () => selectTab('laundry_staff'));
 
     // Dynamic Roll Number Admission Year Detection
     const stuRollInput = document.getElementById('stu-rollno');
-    const stuRollHint = document.getElementById('stu-roll-derived-hint');
+
     const stuYearSelect = document.getElementById('stu-year');
+    const stuGenderSelect = document.getElementById('stu-gender');
+    const stuHostelSelect = document.getElementById('stu-hostel');
+    let allStudentHostelOptions = Array.from(stuHostelSelect?.options || []).map(option => option.cloneNode(true));
+    const updateStudentHostels = () => {
+      if (!stuGenderSelect || !stuHostelSelect) return;
+      const gender = stuGenderSelect.value;
+      const academicYear = stuYearSelect?.value;
+      const previousValue = stuHostelSelect.value;
+      const allowedOptions = allStudentHostelOptions
+        .filter(option => option.dataset.gender === gender)
+        .filter(option => !option.dataset.years || option.dataset.years.split(',').includes(academicYear))
+        .map(option => option.cloneNode(true));
+      stuHostelSelect.replaceChildren(...allowedOptions);
+      stuHostelSelect.value = allowedOptions.some(option => option.value === previousValue)
+        ? previousValue
+        : (allowedOptions[0]?.value || '');
+    };
+    stuGenderSelect?.addEventListener('change', updateStudentHostels);
+    stuYearSelect?.addEventListener('change', updateStudentHostels);
+    updateStudentHostels();
+    fetch('/api/auth/hostels')
+      .then(response => response.ok ? response.json() : null)
+      .then(data => {
+        if (!data?.hostels?.length || !stuHostelSelect) return;
+        allStudentHostelOptions = data.hostels.map(hostel => {
+          const option = document.createElement('option');
+          option.value = hostel.name;
+          option.textContent = hostel.name;
+          option.dataset.gender = hostel.gender;
+          option.dataset.years = (hostel.eligibleYears || []).join(',');
+          return option;
+        });
+        updateStudentHostels();
+      })
+      .catch(() => {});
 
     stuRollInput?.addEventListener('input', () => {
       const val = stuRollInput.value.trim();
@@ -1068,107 +1127,18 @@ class SharpApp {
         const admYear = 2000 + yearDigit;
         const currentSession = 2026;
         const computedYear = Math.max(1, Math.min(5, currentSession - admYear + 1));
-        if (stuRollHint) {
-          stuRollHint.innerHTML = `<i class="fa-solid fa-circle-info"></i> Admitted in <strong>${admYear}</strong> (${yearDigit}) &rarr; Automatically computed as <strong>${computedYear}${computedYear === 1 ? 'st' : computedYear === 2 ? 'nd' : computedYear === 3 ? 'rd' : 'th'} Year</strong>.`;
-        }
+
         if (stuYearSelect) {
           stuYearSelect.value = computedYear.toString();
         }
-      } else if (stuRollHint) {
-        stuRollHint.innerText = '';
       }
     });
 
-    // 1. Send OTP for student email
-    const btnSendOtp = document.getElementById('btn-student-send-otp');
-    btnSendOtp?.addEventListener('click', async () => {
-      const emailInput = document.getElementById('student-thapar-email');
-      const email = emailInput?.value.trim().toLowerCase();
-
-      if (!email || (!email.endsWith('@thapar.edu') && !email.endsWith('.thapar.edu') && !email.endsWith('@thapar.ac.in'))) {
-        this.toast('Please enter a valid Thapar email ending with @thapar.edu', 'warning');
-        emailInput?.focus();
-        return;
-      }
-
-      try {
-        const res = await fetch('/api/auth/send-verification', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, role: 'student' })
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error);
-
-        const otpBox = document.getElementById('student-otp-box');
-        const otpAlert = document.getElementById('student-otp-alert');
-        const otpInput = document.getElementById('student-otp-code');
-
-        otpBox.style.display = 'block';
-        otpAlert.innerHTML = `
-          <strong><i class="fa-solid fa-key"></i> Verification Code:</strong> 
-          <span style="font-family: var(--font-mono); font-weight: 700; font-size: 1.1rem; color: #fff; margin-left: 8px;">${data.verificationCode}</span>
-          <button id="btn-autofill-code" class="btn btn-secondary btn-sm" style="float: right; padding: 2px 8px; font-size: 0.72rem;">Fill Code</button>
-        `;
-        otpInput.value = data.verificationCode;
-
-        document.getElementById('btn-autofill-code')?.addEventListener('click', () => {
-          otpInput.value = data.verificationCode;
-        });
-
-        this.toast(`Verification code generated for ${email}!`, 'info');
-      } catch (err) {
-        this.toast(err.message, 'danger');
-      }
-    });
-
-    // 2. Verify OTP for student email
-    const btnVerifyOtp = document.getElementById('btn-student-verify-otp');
-    btnVerifyOtp?.addEventListener('click', async () => {
-      const email = document.getElementById('student-thapar-email')?.value.trim().toLowerCase();
-      const code = document.getElementById('student-otp-code')?.value.trim();
-
-      if (!code) {
-        this.toast('Please enter the verification code', 'warning');
-        return;
-      }
-
-      try {
-        const res = await fetch('/api/auth/verify-code', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, code })
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error);
-
-        verifiedEmail = email;
-
-        // Update badge and lock email input
-        const badge = document.getElementById('badge-email-status');
-        badge.className = 'status-pill success';
-        badge.innerHTML = '<i class="fa-solid fa-check"></i> Verified';
-
-        document.getElementById('student-thapar-email').disabled = true;
-        document.getElementById('btn-student-send-otp').disabled = true;
-        document.getElementById('student-otp-box').style.display = 'none';
-
-        // Reveal Step 2
-        document.getElementById('step-student-details').style.display = 'block';
-        this.toast('Thapar email verified! Now complete student and parent details.', 'success');
-      } catch (err) {
-        this.toast(err.message, 'danger');
-      }
-    });
-
-    // 3. Submit Student Registration
+    // Submit Student Registration
     const btnStudentSubmit = document.getElementById('btn-student-submit-final');
     btnStudentSubmit?.addEventListener('click', async () => {
-      if (!verifiedEmail) {
-        this.toast('Please verify your @thapar.edu email first', 'warning');
-        return;
-      }
 
+      const studentEmail = document.getElementById('student-thapar-email')?.value.trim().toLowerCase();
       const fullName = document.getElementById('stu-fullname')?.value.trim();
       const rollNumber = document.getElementById('stu-rollno')?.value.trim();
       const academicYear = Number(document.getElementById('stu-year')?.value);
@@ -1185,6 +1155,10 @@ class SharpApp {
       const phone = document.getElementById('stu-phone')?.value.trim();
       const address = document.getElementById('stu-address')?.value.trim();
 
+      if (!studentEmail || !/(^|\\.)thapar\\.(edu|ac\\.in)$/.test(studentEmail.split('@')[1] || '')) {
+        this.toast('Please use a valid Thapar email address (@thapar.edu)', 'warning');
+        return;
+      }
       if (!fullName || !rollNumber || !currentHostel) {
         this.toast('Please fill in all required student details (Full Name, Roll Number, Hostel)', 'warning');
         return;
@@ -1201,7 +1175,8 @@ class SharpApp {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             role: 'student',
-            email: verifiedEmail,
+            password: document.getElementById('register-password')?.value,
+            email: studentEmail,
             fullName,
             rollNumber,
             academicYear,
@@ -1306,6 +1281,7 @@ class SharpApp {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             role: 'parent',
+            password: document.getElementById('register-password')?.value,
             studentRollNumber,
             fullName,
             email,
@@ -1345,6 +1321,7 @@ class SharpApp {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             role: 'caretaker',
+            password: document.getElementById('register-password')?.value,
             fullName,
             email,
             hostelName,
@@ -1381,7 +1358,7 @@ class SharpApp {
         const res = await fetch('/api/auth/register', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ role: 'mess_manager', fullName, email, messName, phone })
+          body: JSON.stringify({ role: 'mess_manager', password: document.getElementById('register-password')?.value, fullName, email, messName, phone })
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error);
@@ -1393,6 +1370,30 @@ class SharpApp {
       } catch (err) {
         this.toast(err.message, 'danger');
       }
+    });
+
+    document.getElementById('btn-laundry-staff-submit')?.addEventListener('click', async () => {
+      const fullName = document.getElementById('laundry-staff-fullname')?.value.trim();
+      const email = document.getElementById('laundry-staff-email')?.value.trim().toLowerCase();
+      const hostelName = document.getElementById('laundry-staff-hostel')?.value.trim();
+      const phone = document.getElementById('laundry-staff-phone')?.value.trim();
+      const password = document.getElementById('register-password')?.value;
+      if (!fullName || !email || !password || !hostelName) {
+        this.toast('Please provide your name, email, password, and assigned hostel', 'warning');
+        return;
+      }
+      try {
+        const res = await fetch('/api/auth/register', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ role: 'laundry_staff', password, fullName, email, hostelName, phone })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error);
+        this.toast(data.message || 'Laundry Staff registered successfully!', 'success');
+        this.closeModal();
+        await this.fetchDemoUsers();
+        this.switchUser(data.user);
+      } catch (err) { this.toast(err.message, 'danger'); }
     });
   }
 

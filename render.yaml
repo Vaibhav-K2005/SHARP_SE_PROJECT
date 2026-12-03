@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: sharp-hostel-portal
+    runtime: node
+    rootDir: code
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_DB
+        value: sharp_hostel_portal
+      - key: MONGODB_COLLECTION
+        value: app_state
+      - key: MONGODB_STATE_ID
+        value: sharp-production-state

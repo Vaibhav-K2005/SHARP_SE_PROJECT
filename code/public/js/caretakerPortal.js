@@ -96,8 +96,8 @@ export class CaretakerPortal {
     return `
       <div class="demo-page-heading">
         <div>
-          <h2>Caretaker Demo Console</h2>
-          <p>Assigned facility: <strong>${hostelName}</strong>. This demo keeps only the daily operational flows visible.</p>
+          <h2>Caretaker Operations Console</h2>
+          <p>Assigned facility: <strong>${hostelName}</strong>. Manage daily hostel operations from this dashboard.</p>
         </div>
         <span class="status-pill primary"><i class="fa-solid fa-building-user"></i> ${this.user.fullName}</span>
       </div>
@@ -162,31 +162,14 @@ export class CaretakerPortal {
       <div class="card" style="margin-bottom: 24px; border-left: 4px solid ${sem.allotmentStatus === 'ACTIVE' ? 'var(--success)' : (sem.allotmentStatus === 'ENDED' ? 'var(--danger)' : 'var(--warning)')};">
         <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
           <div>
-            <h4 style="margin: 0 0 4px 0;"><i class="fa-solid fa-sliders"></i> Allotment Phase Controls</h4>
+            <h4 style="margin: 0 0 4px 0;"><i class="fa-solid fa-sliders"></i> Global Allotment Status</h4>
             <span style="font-size: 0.82rem; color: var(--text-secondary);">
               Current Status: <strong>${sem.allotmentStatus || 'NOT_STARTED'}</strong> (Phase ${sem.activePhase || 1})
             </span>
           </div>
-          <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-            ${sem.allotmentStatus !== 'ACTIVE' ? `
-              <button class="btn btn-success btn-sm btn-ct-start-allotment">
-                <i class="fa-solid fa-play"></i> Start Allotment Phase
-              </button>
-            ` : `
-              <button class="btn btn-danger btn-sm btn-ct-end-allotment">
-                <i class="fa-solid fa-stop"></i> End Allotment Phase
-              </button>
-              <button class="btn btn-primary btn-sm" id="btn-ct-form-clusters-2">
-                <i class="fa-solid fa-users"></i> Form Clusters
-              </button>
-              <button class="btn btn-info btn-sm" id="btn-ct-run-engine-2">
-                <i class="fa-solid fa-gears"></i> Run Conflict Resolution
-              </button>
-            `}
-            <button class="btn btn-secondary btn-sm btn-ct-reset-allotment" title="Reset allotment state to Not Started">
-              <i class="fa-solid fa-rotate-left"></i> Reset
-            </button>
-          </div>
+          <span style="font-size: 0.82rem; color: var(--text-secondary); max-width: 420px;">
+            The Admin starts the global cycle, forms clusters, and runs allocation. You can review allocations here and manually assign eligible unallocated clusters only in your hostel.
+          </span>
         </div>
       </div>
 
@@ -247,11 +230,7 @@ export class CaretakerPortal {
                       <button class="btn btn-warning btn-sm btn-ct-manual-assign" data-cid="${c.id}" style="padding: 4px 8px; font-size: 0.72rem;">
                         <i class="fa-solid fa-handshake"></i> Manual Assign
                       </button>
-                    ` : `
-                      <button class="btn btn-secondary btn-sm btn-ct-reassign-leader" data-cid="${c.id}" style="padding: 4px 8px; font-size: 0.72rem;">
-                        <i class="fa-solid fa-crown"></i> Leader
-                      </button>
-                    `}
+                    ` : '<span style="color: var(--text-muted); font-size: 0.75rem;">No action required</span>'}
                   </td>
                 </tr>
               `).join('')}
@@ -405,13 +384,12 @@ export class CaretakerPortal {
                 </div>
                 <div style="display: flex; gap: 8px; align-items: center;">
                   ${c.status === 'CLOSED' ? `
-                    <span class="status-pill success">Resolved by student</span>
+                    <span class="status-pill success">${c.type === 'PARENT_CONCERN' ? 'Resolved' : 'Resolved by student'}</span>
                   ` : `
                     <select class="form-select ct-comp-status-select" data-id="${c.id}" style="font-size: 0.78rem; padding: 4px 8px; width: auto;">
                       <option value="SUBMITTED" ${c.status === 'SUBMITTED' ? 'selected' : ''}>Submitted</option>
                       <option value="UNDER_REVIEW" ${c.status === 'UNDER_REVIEW' ? 'selected' : ''}>Under Review</option>
                       <option value="IN_PROGRESS" ${c.status === 'IN_PROGRESS' ? 'selected' : ''}>In Progress</option>
-                      <option value="REOPENED" ${c.status === 'REOPENED' ? 'selected' : ''}>Reopened by student</option>
                       <option value="RESOLVED" ${['AWAITING_STUDENT_CONFIRMATION', 'RESOLVED'].includes(c.status) ? 'selected' : ''}>Work completed - awaiting student</option>
                     </select>
                   `}
@@ -419,10 +397,10 @@ export class CaretakerPortal {
               </div>
 
               <p style="font-size: 0.85rem; color: var(--text-primary); margin-bottom: 10px;">${c.description}</p>
-              <p style="font-size: 0.75rem; color: var(--text-muted); margin-bottom: 10px;">Mark work as completed to request resolution confirmation from the student. Only the student can close the complaint.</p>
+              <p style="font-size: 0.75rem; color: var(--text-muted); margin-bottom: 10px;">${c.type === 'PARENT_CONCERN' ? 'Caretakers can resolve parent concerns directly after adding an action note.' : 'Mark work as completed to request resolution confirmation from the student. Only the student can close the complaint.'}</p>
 
               ${c.status === 'CLOSED' ? `
-                <div style="font-size: 0.8rem; color: var(--success);">The student confirmed that this issue is resolved.</div>
+                <div style="font-size: 0.8rem; color: var(--success);">${c.type === 'PARENT_CONCERN' ? 'This parent concern has been resolved.' : 'The student confirmed that this issue is resolved.'}</div>
               ` : `
                 <div style="display: flex; gap: 8px;">
                   <input type="text" class="form-input ct-comp-notes" data-id="${c.id}" placeholder="Add caretaker action note..." value="${c.caretakerNotes || ''}" style="font-size: 0.8rem;">
@@ -477,7 +455,7 @@ export class CaretakerPortal {
     return `
       <div class="card">
         <div class="card-header">
-          <h3 class="card-title"><i class="fa-solid fa-clock"></i> Local Entry Approval Queue</h3>
+          <h3 class="card-title"><i class="fa-solid fa-clock"></i> Leave & Entry Approval Queue</h3>
           <button class="btn btn-secondary btn-sm" id="btn-refresh-ct-entry">
             <i class="fa-solid fa-rotate"></i> Refresh
           </button>
@@ -502,9 +480,10 @@ export class CaretakerPortal {
       const res = await fetch(`/api/leaves/caretaker/${encodeURIComponent(hostelName)}`);
       const data = await res.json();
       const entries = data.localEntries || [];
+      const homeLeaves = data.homeLeaves || [];
 
-      if (entries.length === 0) {
-        mount.innerHTML = `<div class="empty-state">No local entry requests submitted for this hostel.</div>`;
+      if (entries.length === 0 && homeLeaves.length === 0) {
+        mount.innerHTML = `<div class="empty-state">No leave or local-entry requests submitted for this hostel.</div>`;
         return;
       }
 
@@ -519,14 +498,10 @@ export class CaretakerPortal {
                     Date: <strong>${e.date}</strong> | Requested Return: <strong>${e.endTime}</strong>
                   </div>
                 </div>
-                <div style="display: flex; gap: 8px;">
-                  <button class="btn btn-success btn-sm btn-ct-approve-entry" data-id="${e.id}">
-                    <i class="fa-solid fa-check"></i> APPROVE
-                  </button>
-                  <button class="btn btn-danger btn-sm btn-ct-reject-entry" data-id="${e.id}">
-                    <i class="fa-solid fa-xmark"></i> REJECT
-                  </button>
-                </div>
+                ${e.caretakerApproval === 'PENDING' && e.status === 'PENDING' ? `<div style="display: flex; gap: 8px;">
+                    <button class="btn btn-success btn-sm btn-ct-approve-entry" data-id="${e.id}"><i class="fa-solid fa-check"></i> APPROVE</button>
+                    <button class="btn btn-danger btn-sm btn-ct-reject-entry" data-id="${e.id}"><i class="fa-solid fa-xmark"></i> REJECT</button>
+                  </div>` : `<span class="status-pill ${e.caretakerApproval === 'APPROVED' ? 'success' : 'danger'}">${e.caretakerApproval}</span>`}
               </div>
 
               <div style="font-size: 0.85rem; color: var(--text-primary); margin-bottom: 8px;">
@@ -540,6 +515,16 @@ export class CaretakerPortal {
               </div>
             </div>
           `).join('')}
+          ${homeLeaves.map(leave => `
+            <div style="background: var(--bg-card-hover); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 16px;">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px;">
+                <div><h4 style="margin:0;font-size:1.05rem;">${leave.studentName} (${leave.studentRollNumber}) — Home Leave</h4><div style="font-size:.8rem;color:var(--text-secondary);">${leave.fromDate} to ${leave.toDate}</div></div>
+                ${leave.caretakerApproval === 'PENDING' && leave.status === 'PENDING_CARETAKER' ? `<div style="display:flex;gap:8px;"><button class="btn btn-success btn-sm btn-ct-approve-home" data-id="${leave.id}">APPROVE</button><button class="btn btn-danger btn-sm btn-ct-reject-home" data-id="${leave.id}">REJECT</button></div>` : `<span class="status-pill ${leave.caretakerApproval === 'APPROVED' ? 'success' : 'danger'}">${leave.caretakerApproval}</span>`}
+              </div>
+              <div style="font-size:.85rem;margin-bottom:8px;"><strong>Reason:</strong> ${leave.reason}</div>
+              <div style="font-size:.75rem;color:var(--text-muted);">Parent Approval: <strong>${leave.parentApproval}</strong> · Pass: <strong>${leave.passId || 'Pending'}</strong></div>
+            </div>
+          `).join('')}
         </div>
       `;
 
@@ -549,9 +534,27 @@ export class CaretakerPortal {
       mount.querySelectorAll('.btn-ct-reject-entry').forEach(btn => {
         btn.addEventListener('click', () => this.handleLocalEntryAction(btn.getAttribute('data-id'), 'REJECT'));
       });
+      mount.querySelectorAll('.btn-ct-approve-home').forEach(btn => {
+        btn.addEventListener('click', () => this.handleHomeLeaveAction(btn.getAttribute('data-id'), 'APPROVE'));
+      });
+      mount.querySelectorAll('.btn-ct-reject-home').forEach(btn => {
+        btn.addEventListener('click', () => this.handleHomeLeaveAction(btn.getAttribute('data-id'), 'REJECT'));
+      });
     } catch (err) {
       mount.innerHTML = `<div class="error-msg">${err.message}</div>`;
     }
+  }
+
+  async handleHomeLeaveAction(requestId, action) {
+    try {
+      const res = await fetch('/api/leaves/home-leave/caretaker-action', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ requestId, action })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      this.app.toast(`Home leave ${action === 'APPROVE' ? 'approved' : 'rejected'}.`, action === 'APPROVE' ? 'success' : 'warning');
+      this.loadLocalEntries();
+    } catch (err) { this.app.toast(err.message, 'danger'); }
   }
 
   async handleLocalEntryAction(requestId, action) {
@@ -578,7 +581,13 @@ export class CaretakerPortal {
   // Section 30: Manual Room Assignment for UNALLOCATED cluster
   openManualAssignModal(clusterId) {
     const roomPairs = this.allocationData?.roomPairs || [];
-    const available = roomPairs.filter(rp => rp.status === 'AVAILABLE');
+    const available = roomPairs.filter(rp =>
+      rp.status === 'AVAILABLE' && rp.hostelName?.toLowerCase() === this.user.hostelName?.toLowerCase()
+    );
+    if (available.length === 0) {
+      this.app.toast('There are no available room pairs in your assigned hostel.', 'warning');
+      return;
+    }
 
     const modalBody = `
       <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 14px;">
@@ -668,67 +677,6 @@ export class CaretakerPortal {
       });
     }
 
-    // Start Allotment Phase
-    document.querySelectorAll('.btn-ct-start-allotment').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        try {
-          const res = await fetch('/api/allocation/start-phase', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ phase: 1 })
-          });
-          const data = await res.json();
-          if (!res.ok) throw new Error(data.error);
-
-          this.app.toast(data.message || 'Room allotment phase started! Students can now form clusters.', 'success');
-          await this.fetchData();
-          this.render();
-          this.attachEvents();
-        } catch (err) {
-          this.app.toast(err.message, 'danger');
-        }
-      });
-    });
-
-    // End Allotment Phase
-    document.querySelectorAll('.btn-ct-end-allotment').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        if (!confirm('Are you sure you want to end the room allotment phase? Students will no longer be able to submit preferences or form clusters.')) {
-          return;
-        }
-        try {
-          const res = await fetch('/api/allocation/end-phase', { method: 'POST' });
-          const data = await res.json();
-          if (!res.ok) throw new Error(data.error);
-
-          this.app.toast(data.message || 'Room allotment phase ended.', 'warning');
-          await this.fetchData();
-          this.render();
-          this.attachEvents();
-        } catch (err) {
-          this.app.toast(err.message, 'danger');
-        }
-      });
-    });
-
-    // Reset Allotment Phase
-    document.querySelectorAll('.btn-ct-reset-allotment').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        if (!confirm('Reset allotment state to Not Started?')) return;
-        try {
-          const res = await fetch('/api/allocation/reset-phase', { method: 'POST' });
-          const data = await res.json();
-          if (!res.ok) throw new Error(data.error);
-
-          this.app.toast('Allotment phase reset to Not Started.', 'info');
-          await this.fetchData();
-          this.render();
-          this.attachEvents();
-        } catch (err) {
-          this.app.toast(err.message, 'danger');
-        }
-      });
-    });
 
     // Refresh Clusters button
     const btnRefreshClusters = document.getElementById('btn-refresh-clusters');
@@ -741,43 +689,6 @@ export class CaretakerPortal {
       });
     }
 
-    const btnFormClusters = document.getElementById('btn-ct-form-clusters');
-    const btnFormClusters2 = document.getElementById('btn-ct-form-clusters-2');
-    const triggerForm = async () => {
-      try {
-        const res = await fetch('/api/allocation/form-clusters', { method: 'POST' });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error);
-
-        this.app.toast(`Phase 2 complete! Formed ${data.formedClustersCount} clusters of 4.`, 'success');
-        await this.fetchData();
-        this.render();
-        this.attachEvents();
-      } catch (err) {
-        this.app.toast(err.message, 'danger');
-      }
-    };
-    if (btnFormClusters) btnFormClusters.addEventListener('click', triggerForm);
-    if (btnFormClusters2) btnFormClusters2.addEventListener('click', triggerForm);
-
-    const btnRunEngine = document.getElementById('btn-ct-run-engine');
-    const btnRunEngine2 = document.getElementById('btn-ct-run-engine-2');
-    const triggerEngine = async () => {
-      try {
-        const res = await fetch('/api/allocation/run-engine', { method: 'POST' });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error);
-
-        this.app.toast(`Conflict resolution ran: ${data.allocatedCount} allocated, ${data.unallocatedCount} unallocated.`, 'success');
-        await this.fetchData();
-        this.render();
-        this.attachEvents();
-      } catch (err) {
-        this.app.toast(err.message, 'danger');
-      }
-    };
-    if (btnRunEngine) btnRunEngine.addEventListener('click', triggerEngine);
-    if (btnRunEngine2) btnRunEngine2.addEventListener('click', triggerEngine);
 
     document.querySelectorAll('.btn-ct-manual-assign').forEach(btn => {
       btn.addEventListener('click', () => {

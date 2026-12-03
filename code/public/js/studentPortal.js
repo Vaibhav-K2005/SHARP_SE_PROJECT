@@ -11,6 +11,7 @@ export class StudentPortal {
     this.hostelMapInstance = null;
     this.selectedPreferences = [];
     this.clusterInvitations = [];
+    this.roommateInvitations = [];
   }
 
   async init() {
@@ -21,11 +22,12 @@ export class StudentPortal {
 
   async fetchStudentData() {
     try {
-      // Refresh current user info
-      const usersRes = await fetch('/api/admin/users');
-      const { users } = await usersRes.json();
-      const freshUser = users.find(u => u.id === this.user.id);
-      if (freshUser) this.user = freshUser;
+      // Refresh the signed-in student's own profile without exposing the user directory.
+      const meRes = await fetch('/api/auth/me');
+      if (meRes.ok) {
+        const { user } = await meRes.json();
+        if (user) this.user = user;
+      }
 
       // Fetch allocation status & existing submitted preferences
       const statusRes = await fetch('/api/allocation/status');
@@ -36,10 +38,17 @@ export class StudentPortal {
         this.submittedPref = prefs.find(p => p.rollNumber?.toUpperCase() === cleanRoll) || null;
       }
 
-      const invitationRes = await fetch(`/api/allocation/cluster-invitations/${this.user.id}`);
+      const [invitationRes, roommateInvitationRes] = await Promise.all([
+        fetch(`/api/allocation/cluster-invitations/${this.user.id}`),
+        fetch('/api/allocation/roommate-invitations')
+      ]);
       if (invitationRes.ok) {
         const invitationData = await invitationRes.json();
         this.clusterInvitations = invitationData.invitations || [];
+      }
+      if (roommateInvitationRes.ok) {
+        const invitationData = await roommateInvitationRes.json();
+        this.roommateInvitations = invitationData.invitations || [];
       }
 
       // Fetch cluster data if clustered
@@ -178,7 +187,7 @@ export class StudentPortal {
       <div class="card demo-focus-card">
         <div class="card-header">
           <div>
-            <h3 class="card-title"><i class="fa-solid fa-bed"></i> Room Demo Actions</h3>
+            <h3 class="card-title"><i class="fa-solid fa-bed"></i> Room Actions</h3>
             <p class="card-subtitle">Track room information, submit complaints, and share anonymous feedback with your mess.</p>
           </div>
         </div>
@@ -223,7 +232,7 @@ export class StudentPortal {
             <input type="text" class="form-input" value="${this.user.rollNumber}" disabled>
           </div>
           <div class="form-group">
-            <label class="form-label">Official Student Email</label>
+            <label class="form-label">Student Email</label>
             <input type="email" class="form-input" value="${this.user.email}" disabled>
           </div>
           <div class="form-group">
@@ -292,6 +301,7 @@ export class StudentPortal {
     const cluster = this.clusterData?.cluster;
     const isLeader = cluster && cluster.leaderId === this.user.id;
     const pendingInvitation = this.clusterInvitations?.[0];
+    const pendingRoommateInvitation = this.roommateInvitations?.[0];
     const sem = this.allocationStatusData?.semester || {};
     const allotmentStatus = sem.allotmentStatus || 'NOT_STARTED';
 
@@ -337,7 +347,7 @@ export class StudentPortal {
       <div class="allocation-stepper">
         <div class="stepper-header">
           <h3>Semester Room Allocation Lifecycle</h3>
-          <span class="status-pill primary">Semester 1</span>
+          <span class="status-pill primary">Current global phase: ${sem.activePhase || 1} of 8</span>
         </div>
         <div class="stepper-track">
           <div class="step-item ${cluster ? 'completed' : 'active'}">
@@ -375,6 +385,7 @@ export class StudentPortal {
         </div>
       </div>
 
+      ${pendingRoommateInvitation ? this.renderRoommateInvitationPrompt(pendingRoommateInvitation) : ''}
       ${pendingInvitation ? this.renderClusterInvitationPrompt(pendingInvitation) : ''}
       ${cluster ? 
         this.renderFormedClusterWorkflow(cluster, isLeader) : 
@@ -384,7 +395,7 @@ export class StudentPortal {
     `;
   }
 
-  // Pre-Allocation Preference Form (Option A, B, C - Section 17)
+  // Pre-Allocation Preference Form
   renderPreAllocationPreferenceForm() {
     return `
       <div class="card" style="max-width: 760px; margin: 0 auto;">
@@ -394,18 +405,18 @@ export class StudentPortal {
         </div>
 
         <p style="color: var(--text-secondary); margin-bottom: 20px; font-size: 0.88rem;">
-          Choose how you wish to be grouped for room allocation. The system will build valid 4-student clusters sharing 2 rooms and 1 shared washroom.
+          Choose how you want to form your room-allocation group.
         </p>
 
         <div class="form-group">
-          <label class="form-label">Select Grouping Method (Section 17)</label>
+          <label class="form-label">Grouping Method</label>
           <div style="display: flex; flex-direction: column; gap: 12px;">
             <label style="display: flex; align-items: flex-start; gap: 12px; background: var(--bg-card-hover); border: 1px solid var(--border-color); padding: 14px; border-radius: var(--radius-md); cursor: pointer;">
-              <input type="radio" name="alloc-option" value="OPTION_C" checked style="margin-top: 4px;">
+              <input type="radio" name="alloc-option" value="OPTION_A" checked style="margin-top: 4px;">
               <div>
-                <strong>Option C \u2014 Complete Cluster (4 Students)</strong>
+                <strong>Random Allocation</strong>
                 <div style="font-size: 0.78rem; color: var(--text-secondary);">
-                  Specify all 4 student roll numbers. Submitting sends approval prompts to invited members; the cluster locks only after everyone approves.
+                  We will group you with compatible students.
                 </div>
               </div>
             </label>
@@ -413,26 +424,26 @@ export class StudentPortal {
             <label style="display: flex; align-items: flex-start; gap: 12px; background: var(--bg-card-hover); border: 1px solid var(--border-color); padding: 14px; border-radius: var(--radius-md); cursor: pointer;">
               <input type="radio" name="alloc-option" value="OPTION_B" style="margin-top: 4px;">
               <div>
-                <strong>Option B \u2014 Select One Roommate (Mutual Match)</strong>
+                <strong>Select One Roommate</strong>
                 <div style="font-size: 0.78rem; color: var(--text-secondary);">
-                  Select 1 roommate. If both select each other, you stay together, and SHARP pairs you with another compatible pair.
+                  Send one roommate request. They must approve it before pairing.
                 </div>
               </div>
             </label>
 
             <label style="display: flex; align-items: flex-start; gap: 12px; background: var(--bg-card-hover); border: 1px solid var(--border-color); padding: 14px; border-radius: var(--radius-md); cursor: pointer;">
-              <input type="radio" name="alloc-option" value="OPTION_A" style="margin-top: 4px;">
+              <input type="radio" name="alloc-option" value="OPTION_C" style="margin-top: 4px;">
               <div>
-                <strong>Option A \u2014 Random Allocation</strong>
+                <strong>Complete Cluster (4 Students)</strong>
                 <div style="font-size: 0.78rem; color: var(--text-secondary);">
-                  No preferred roommate. The system groups you automatically with other compatible students.
+                  Enter four roll numbers. All invited students must approve.
                 </div>
               </div>
             </label>
           </div>
         </div>
 
-        <div id="option-c-fields">
+        <div id="option-c-fields" style="display: none;">
           <div class="form-group">
             <label class="form-label">Cluster Members' Roll Numbers (Including Yours)</label>
             <div class="grid-2">
@@ -461,7 +472,7 @@ export class StudentPortal {
     `;
   }
 
-  // Submitted Preference Card (for Option B or Option A waiting for matching)
+  // Submitted Preference Card
   renderSubmittedPreferenceCard(pref) {
     const isOptionB = pref.preferenceOption === 'OPTION_B';
     const isOptionA = pref.preferenceOption === 'OPTION_A';
@@ -477,7 +488,7 @@ export class StudentPortal {
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
             <span style="font-size: 0.85rem; color: var(--text-secondary);">Registered Grouping Method:</span>
             <strong style="color: var(--primary); font-size: 0.95rem;">
-              ${isOptionB ? 'Option B \u2014 Select One Roommate (Mutual Match)' : (isOptionA ? 'Option A \u2014 Random Allocation' : 'Option C \u2014 4-Student Cluster')}
+              ${isOptionB ? 'Select One Roommate' : (isOptionA ? 'Random Allocation' : 'Complete Cluster (4 Students)')}
             </strong>
           </div>
 
@@ -487,7 +498,7 @@ export class StudentPortal {
               <strong style="color: var(--text-primary); font-size: 1rem; letter-spacing: 0.5px;">${pref.partnerRollNumber || 'N/A'}</strong>
             </div>
             <p style="font-size: 0.8rem; color: var(--text-muted); margin: 8px 0 0 0;">
-              Once your preferred partner also confirms or Caretaker runs cluster formation in Phase 2, you will be paired with another compatible pair into a complete 4-student cluster.
+              Your partner must approve this request. If they have not registered yet, it will appear automatically after they create an account and sign in. You can belong to different current hostels; eligibility is determined for the final cluster.
             </p>
           ` : `
             <p style="font-size: 0.8rem; color: var(--text-muted); margin: 0;">
@@ -503,6 +514,24 @@ export class StudentPortal {
           <button class="btn btn-secondary btn-sm" id="btn-change-preference">
             <i class="fa-solid fa-pen-to-square"></i> Change / Re-submit Preference
           </button>
+        </div>
+      </div>
+    `;
+  }
+
+  renderRoommateInvitationPrompt(invitation) {
+    return `
+      <div class="card" style="margin-bottom: 24px; border-left: 4px solid var(--warning);">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title"><i class="fa-solid fa-user-check"></i> Roommate Request Pending</h3>
+            <p class="card-subtitle">${invitation.fromStudentName} (${invitation.fromRollNumber}) wants to be your roommate. Approve only if you want to be retained as a pair during cluster formation.</p>
+          </div>
+          <span class="status-pill warning">Action Required</span>
+        </div>
+        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+          <button class="btn btn-success btn-roommate-invite-response" data-invitation-id="${invitation.id}" data-decision="APPROVED">Approve request</button>
+          <button class="btn btn-danger btn-roommate-invite-response" data-invitation-id="${invitation.id}" data-decision="DENIED">Decline request</button>
         </div>
       </div>
     `;
@@ -564,6 +593,9 @@ export class StudentPortal {
   renderFormedClusterWorkflow(cluster, isLeader) {
     const leader = this.clusterData?.leader;
     const members = this.clusterData?.members || [];
+    const paymentRecords = cluster.paymentRecords || [];
+    const currentStudentPaid = paymentRecords.some(record => record.studentId === this.user.id);
+    const paidMemberCount = paymentRecords.length;
 
     return `
       <div class="grid-2" style="margin-bottom: 24px;">
@@ -644,9 +676,11 @@ export class StudentPortal {
             <span style="font-size: 0.78rem; color: var(--text-secondary);">
               Current Leader: <strong>${leader?.fullName || 'Assigned'}</strong>
             </span>
-            <button class="btn btn-secondary btn-sm" id="btn-change-leader-modal">
-              <i class="fa-solid fa-arrows-rotate"></i> Change Leader
-            </button>
+            ${isLeader ? `
+              <button class="btn btn-secondary btn-sm" id="btn-change-leader-modal">
+                <i class="fa-solid fa-arrows-rotate"></i> Change Leader
+              </button>
+            ` : ''}
           </div>
         </div>
 
@@ -678,11 +712,16 @@ export class StudentPortal {
               </div>
               <p style="font-size: 0.85rem; color: var(--text-primary); margin: 0 0 10px;">
                 Your cluster has been allotted Room Pair <strong>${cluster.assignedRoomPairNumber}</strong> in <strong>${cluster.assignedHostel}</strong>!
-                To confirm this allotment into your permanent residency record, complete the semester hostel & mess fee payment.
+                To confirm this allotment into your permanent residency record, every cluster member must complete the semester hostel & mess fee payment.
               </p>
-              <button class="btn btn-success" id="btn-pay-fees-modal">
-                <i class="fa-solid fa-credit-card"></i> Pay Hostel & Mess Fees (\u20b980,000)
-              </button>
+              <p style="font-size:.8rem;color:var(--text-secondary);margin:0 0 12px;">Payments completed: <strong>${paidMemberCount} of ${cluster.memberIds?.length || 4}</strong></p>
+              ${currentStudentPaid ? `
+                <span class="status-pill success"><i class="fa-solid fa-check"></i> Your payment is complete. Waiting for the remaining cluster members.</span>
+              ` : `
+                <button class="btn btn-success" id="btn-pay-fees-modal">
+                  <i class="fa-solid fa-credit-card"></i> Pay Hostel & Mess Fees (\u20b980,000)
+                </button>
+              `}
             </div>
           ` : `
             <div style="color: var(--text-secondary); font-size: 0.88rem; margin-bottom: 16px;">
@@ -879,8 +918,8 @@ export class StudentPortal {
           <div class="form-group">
             <label class="form-label">Request Type</label>
             <select id="req-type" class="form-select">
-              <option value="LOCAL_ENTRY">Local Entry / Late Return (Dual Approval)</option>
-              <option value="HOME_LEAVE">Home Leave Request (Parent Approval)</option>
+              <option value="LOCAL_ENTRY">Local Entry / Late Return</option>
+              <option value="HOME_LEAVE">Home Leave</option>
             </select>
           </div>
 
@@ -987,7 +1026,7 @@ export class StudentPortal {
               <span class="status-pill ${h.status === 'APPROVED' ? 'success' : (h.status === 'REJECTED' ? 'danger' : 'warning')}">${h.status}</span>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-secondary);">
-              Reason: ${h.reason} | Parent Approval: <strong>${h.parentApproval}</strong>
+              Reason: ${h.reason} | Parent: <strong>${h.parentApproval}</strong> · Caretaker: <strong>${h.caretakerApproval || 'PENDING'}</strong>
             </div>
           </div>
         `;
@@ -1013,7 +1052,6 @@ export class StudentPortal {
             <label class="form-label">Complaint Type</label>
             <select id="comp-type" class="form-select">
               <option value="MAINTENANCE">Hostel Maintenance Complaint</option>
-              <option value="LAUNDRY">Laundry Service Complaint</option>
             </select>
           </div>
 
@@ -1026,9 +1064,6 @@ export class StudentPortal {
               <option value="Furniture damage" data-type="MAINTENANCE">Furniture damage (table, bed, cupboard)</option>
               <option value="Bathroom problems" data-type="MAINTENANCE">Bathroom problems</option>
               <option value="Room problems" data-type="MAINTENANCE">Room problems (doors, windows)</option>
-              <option value="Missing clothing item" data-type="LAUNDRY">Missing clothing item</option>
-              <option value="Damaged clothes" data-type="LAUNDRY">Damaged/stained clothes</option>
-              <option value="Other laundry issue" data-type="LAUNDRY">Other laundry issue</option>
             </select>
           </div>
 
@@ -1150,7 +1185,7 @@ export class StudentPortal {
     try {
       const res = await fetch(`/api/complaints/student/${this.user.id}`);
       const data = await res.json();
-      const complaints = data.complaints || [];
+      const complaints = (data.complaints || []).filter(complaint => complaint.type !== 'LAUNDRY');
 
       if (complaints.length === 0) {
         mount.innerHTML = `<div class="empty-state">No complaints registered.</div>`;
@@ -1185,9 +1220,9 @@ export class StudentPortal {
                 <button class="btn btn-secondary btn-sm btn-reopen-complaint" data-id="${c.id}">Still unresolved</button>
               </div>
             ` : ''}
-            ${!isClosed && !awaitingConfirmation && this.canRemindCaretaker(c) ? `
-              <button class="btn btn-secondary btn-sm btn-remind-caretaker" data-id="${c.id}" style="margin-top: 12px;">
-                <i class="fa-regular fa-bell"></i> Remind caretaker
+            ${!isClosed && !awaitingConfirmation && !reminderCoolingDown ? `
+              <button class="btn btn-secondary btn-sm btn-remind-caretaker" data-id="${c.id}" style="margin-top: 12px;" ${this.canRemindCaretaker(c) ? '' : 'disabled title="Available after three days without a caretaker update"'}>
+                <i class="fa-regular fa-bell"></i> Remind caretaker${this.canRemindCaretaker(c) ? '' : ' (available after 3 days)'}
               </button>
             ` : (reminderCoolingDown && !isClosed && !awaitingConfirmation ? `
               <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 10px;">Reminder sent. You can remind the caretaker again after 24 hours.</div>
@@ -1470,6 +1505,28 @@ export class StudentPortal {
       });
     });
 
+    const btnSaveProfile = document.getElementById('btn-save-profile');
+    if (btnSaveProfile) {
+      btnSaveProfile.addEventListener('click', async () => {
+        try {
+          const res = await fetch('/api/auth/profile', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              phone: document.getElementById('prof-phone')?.value || '',
+              address: document.getElementById('prof-address')?.value || ''
+            })
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Could not save profile');
+          this.user = data.user;
+          this.app.toast('Contact details saved.', 'success');
+        } catch (err) {
+          this.app.toast(err.message, 'danger');
+        }
+      });
+    }
+
     // Submit Pre-Allocation Preference
     const btnSubmitAllocPref = document.getElementById('btn-submit-alloc-pref');
     if (btnSubmitAllocPref) {
@@ -1532,6 +1589,29 @@ export class StudentPortal {
         this.attachEvents();
       });
     }
+
+    document.querySelectorAll('.btn-roommate-invite-response').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        try {
+          const res = await fetch('/api/allocation/roommate-invitations/respond', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              invitationId: btn.getAttribute('data-invitation-id'),
+              decision: btn.getAttribute('data-decision')
+            })
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error);
+          this.app.toast(data.message, 'success');
+          await this.fetchStudentData();
+          this.render();
+          this.attachEvents();
+        } catch (err) {
+          this.app.toast(err.message, 'danger');
+        }
+      });
+    });
 
     document.querySelectorAll('.btn-cluster-invite-response').forEach(btn => {
       btn.addEventListener('click', async () => {
@@ -1677,11 +1757,23 @@ export class StudentPortal {
 
     // Toggle Request Type
     const reqTypeSelect = document.getElementById('req-type');
+    const homeFromDate = document.getElementById('home-from-date');
+    const homeToDate = document.getElementById('home-to-date');
+    const syncHomeLeaveDates = () => {
+      if (!homeFromDate || !homeToDate) return;
+      homeToDate.min = homeFromDate.value || '';
+      if (homeFromDate.value && homeToDate.value && homeToDate.value < homeFromDate.value) {
+        homeToDate.value = homeFromDate.value;
+      }
+    };
+    homeFromDate?.addEventListener('change', syncHomeLeaveDates);
+    syncHomeLeaveDates();
     if (reqTypeSelect) {
       reqTypeSelect.addEventListener('change', (e) => {
         const isLocal = e.target.value === 'LOCAL_ENTRY';
         document.getElementById('local-entry-fields').style.display = isLocal ? 'block' : 'none';
         document.getElementById('home-leave-fields').style.display = isLocal ? 'none' : 'block';
+        if (!isLocal) syncHomeLeaveDates();
       });
     }
 
@@ -1728,6 +1820,15 @@ export class StudentPortal {
           const toDate = document.getElementById('home-to-date').value;
           const reason = document.getElementById('home-reason').value.trim();
 
+          if (!fromDate || !toDate) {
+            this.app.toast('Please select both departure and return dates', 'warning');
+            return;
+          }
+          if (toDate < fromDate) {
+            this.app.toast('Return date cannot be before departure date', 'warning');
+            syncHomeLeaveDates();
+            return;
+          }
           if (!reason) {
             this.app.toast('Please specify reason for home leave', 'warning');
             return;

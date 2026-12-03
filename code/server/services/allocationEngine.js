@@ -1,6 +1,10 @@
 // server/services/allocationEngine.js
 import { db } from '../data/db.js';
 
+const sameAllocationGroup = (first, second) =>
+  String(first?.gender || '').trim().toLowerCase() === String(second?.gender || '').trim().toLowerCase() &&
+  Number(first?.academicYear) === Number(second?.academicYear);
+
 export class AllocationEngine {
   /**
    * Calculate cluster average CGPA
@@ -51,7 +55,46 @@ export class AllocationEngine {
     const users = db.getCollection('users').filter(u => u.role === 'student' && u.academicYear > 1);
     const preferences = db.getCollection('studentPreferences');
     const existingClusters = db.getCollection('clusters');
-    
+
+    // Remove exact duplicate cluster records left by repeated formation attempts.
+    // Keep the most advanced copy so submitted preferences and allocations survive.
+    const statusRank = {
+      PENDING_APPROVAL: 1,
+      NEEDS_REPLACEMENT: 1,
+      FORMED: 2,
+      PREFERENCES_SUBMITTED: 3,
+      UNALLOCATED: 4,
+      ALLOCATED: 5,
+      CONFIRMED: 6
+    };
+    const byMembers = new Map();
+    existingClusters.forEach(cluster => {
+      const signature = (cluster.memberRolls || []).map(String).sort().join('|');
+      if (!signature) return;
+      const current = byMembers.get(signature);
+      if (!current || (statusRank[cluster.status] || 0) > (statusRank[current.status] || 0)) {
+        byMembers.set(signature, cluster);
+      }
+    });
+    const duplicateIds = new Set();
+    existingClusters.forEach(cluster => {
+      const signature = (cluster.memberRolls || []).map(String).sort().join('|');
+      if (signature && byMembers.get(signature) !== cluster) duplicateIds.add(cluster.id);
+    });
+    if (duplicateIds.size > 0) {
+      for (let index = existingClusters.length - 1; index >= 0; index--) {
+        if (duplicateIds.has(existingClusters[index].id)) existingClusters.splice(index, 1);
+      }
+      existingClusters.forEach(cluster => {
+        (cluster.memberIds || []).forEach(memberId => {
+          const member = users.find(user => user.id === memberId);
+          if (member && ['PENDING_APPROVAL', 'NEEDS_REPLACEMENT', 'FORMED', 'PREFERENCES_SUBMITTED', 'ALLOCATED', 'UNALLOCATED', 'CONFIRMED'].includes(cluster.status)) {
+            member.clusterId = cluster.id;
+          }
+        });
+      });
+    }
+
     // Group students by gender & academicYear for compatibility
     const studentMap = new Map();
     users.forEach(u => studentMap.set(u.rollNumber, u));
@@ -59,7 +102,12 @@ export class AllocationEngine {
     const prefMap = new Map();
     preferences.forEach(p => prefMap.set(p.rollNumber, p));
 
-    const clusteredRolls = new Set();
+    // Make the operation idempotent: students already present in an active cluster
+    // must not be grouped again when Admin refreshes/forms clusters repeatedly.
+    const activeClusters = existingClusters.filter(cluster =>
+      ['PENDING_APPROVAL', 'NEEDS_REPLACEMENT', 'FORMED', 'PREFERENCES_SUBMITTED', 'ALLOCATED', 'UNALLOCATED', 'CONFIRMED'].includes(cluster.status)
+    );
+    const clusteredRolls = new Set(activeClusters.flatMap(cluster => cluster.memberRolls || []));
     const newClusters = [];
     let nextClusterNumber = Math.max(0, ...existingClusters.map(c => c.clusterNumber || 0)) + 1;
 
@@ -102,6 +150,8 @@ export class AllocationEngine {
             }
             return s;
           });
+
+          if (!members.every(member => sameAllocationGroup(student, member))) continue;
 
           const clusterId = `cluster-${nextClusterNumber}`;
           const avgCgpa = this.calculateClusterCgpa(members);
@@ -149,6 +199,8 @@ export class AllocationEngine {
         if (!clusteredRolls.has(partnerRoll)) {
           const partnerPref = prefMap.get(partnerRoll);
           if (partnerPref && partnerPref.partnerRollNumber === student.rollNumber) {
+            const partner = studentMap.get(partnerRoll);
+            if (!partner || !sameAllocationGroup(student, partner)) continue;
             // Mutual match found!
             mutualPairs.push([student.rollNumber, partnerRoll]);
             clusteredRolls.add(student.rollNumber);
@@ -164,6 +216,7 @@ export class AllocationEngine {
       const pair2 = mutualPairs.shift();
       const group = [...pair1, ...pair2];
       const members = group.map(roll => studentMap.get(roll));
+      if (!members.every(member => sameAllocationGroup(members[0], member))) continue;
       const clusterId = `cluster-${nextClusterNumber}`;
       const avgCgpa = this.calculateClusterCgpa(members);
       const eligibleHostels = this.determineEligibleHostels(members[0].academicYear, members[0].gender, avgCgpa);
@@ -196,13 +249,16 @@ export class AllocationEngine {
 
     // 3. Remaining singles (Option A, leftover from broken Option B/C)
     const remainingStudents = users.filter(u => !clusteredRolls.has(u.rollNumber));
-    // If we have an odd pair left, combine with 2 singles
-    if (mutualPairs.length === 1 && remainingStudents.length >= 2) {
+    // If one mutual pair remains, complete it only with compatible students.
+    if (mutualPairs.length === 1) {
       const pair = mutualPairs.shift();
-      const s1 = remainingStudents.shift();
-      const s2 = remainingStudents.shift();
-      const group = [...pair, s1.rollNumber, s2.rollNumber];
-      const members = group.map(roll => studentMap.get(roll));
+      const pairLeader = studentMap.get(pair[0]);
+      const compatible = remainingStudents.filter(student => sameAllocationGroup(pairLeader, student));
+      if (compatible.length >= 2) {
+        const selected = compatible.slice(0, 2);
+        selected.forEach(student => remainingStudents.splice(remainingStudents.indexOf(student), 1));
+        const group = [...pair, ...selected.map(student => student.rollNumber)];
+        const members = group.map(roll => studentMap.get(roll));
       const clusterId = `cluster-${nextClusterNumber}`;
       const avgCgpa = this.calculateClusterCgpa(members);
       const eligibleHostels = this.determineEligibleHostels(members[0].academicYear, members[0].gender, avgCgpa);
@@ -223,20 +279,29 @@ export class AllocationEngine {
         paymentStatus: 'PENDING'
       };
 
-      newClusters.push(cluster);
-      group.forEach(roll => {
-        clusteredRolls.add(roll);
-        const s = studentMap.get(roll);
-        if (s) {
-          s.clusterId = clusterId;
-          s.allocationStatus = 'CLUSTER_FORMED';
-        }
-      });
+        newClusters.push(cluster);
+        group.forEach(roll => {
+          clusteredRolls.add(roll);
+          const s = studentMap.get(roll);
+          if (s) {
+            s.clusterId = clusterId;
+            s.allocationStatus = 'CLUSTER_FORMED';
+          }
+        });
+      }
     }
 
-    // Group remaining into groups of 4
     while (remainingStudents.length >= 4) {
-      const groupStudents = remainingStudents.splice(0, 4);
+      const seedIndex = remainingStudents.findIndex(seed =>
+        remainingStudents.filter(student => student !== seed && sameAllocationGroup(seed, student)).length >= 3
+      );
+      if (seedIndex < 0) break;
+      const seed = remainingStudents.splice(seedIndex, 1)[0];
+      const compatibleIndexes = [];
+      for (let index = 0; index < remainingStudents.length && compatibleIndexes.length < 3; index++) {
+        if (sameAllocationGroup(seed, remainingStudents[index])) compatibleIndexes.push(index);
+      }
+      const groupStudents = [seed, ...compatibleIndexes.reverse().map(index => remainingStudents.splice(index, 1)[0])];
       const group = groupStudents.map(s => s.rollNumber);
       const clusterId = `cluster-${nextClusterNumber}`;
       const avgCgpa = this.calculateClusterCgpa(groupStudents);
@@ -277,11 +342,21 @@ export class AllocationEngine {
       }
     }
 
-    db.updateActiveSemesterPhase(2);
+    // Cluster formation and eligibility are computed together; room preference selection can open immediately.
+    // Some complete Option C clusters are already marked FORMED when all members approve.
+    const workflowClusters = clusterColl.filter(cluster =>
+      (cluster.memberIds?.length || 0) === 4 &&
+      ['FORMED', 'PREFERENCES_SUBMITTED'].includes(cluster.status)
+    );
+    const formedClusterCount = workflowClusters.filter(cluster => cluster.status === 'FORMED').length;
+    const allPreferencesSubmitted = workflowClusters.length > 0 && workflowClusters.every(cluster => cluster.status === 'PREFERENCES_SUBMITTED');
+    db.updateActiveSemesterPhase(allPreferencesSubmitted ? 5 : (workflowClusters.length > 0 ? 4 : 2));
     db.save();
     return {
       success: true,
       formedClustersCount: newClusters.length,
+      readyClusterCount: formedClusterCount,
+      activePhase: db.getActiveSemester()?.activePhase,
       clusters: clusterColl
     };
   }
@@ -295,8 +370,15 @@ export class AllocationEngine {
     if (cluster.leaderId !== leaderId) {
       throw new Error('Only the designated Cluster Leader can submit room preferences');
     }
-    if (!Array.isArray(preferences) || preferences.length < 1) {
-      throw new Error('At least 1 room-pair preference is required (up to 3)');
+    if (!['FORMED', 'PREFERENCES_SUBMITTED'].includes(cluster.status)) {
+      throw new Error('Room preferences can only be submitted for a formed cluster');
+    }
+    if (!Array.isArray(preferences) || preferences.length < 1 || preferences.length > 3) {
+      throw new Error('Submit between 1 and 3 room-pair preferences');
+    }
+    const preferenceKeys = preferences.map(pref => pref.roomPairId || pref.roomPairNumber);
+    if (new Set(preferenceKeys).size !== preferenceKeys.length) {
+      throw new Error('Room-pair preferences must be distinct');
     }
 
     // Validate that preferred room pairs belong to eligible hostels
@@ -326,8 +408,17 @@ export class AllocationEngine {
       }
     });
 
+    const allocationClusters = db.getCollection('clusters').filter(item =>
+      (item.memberIds?.length || 0) === 4 &&
+      ['FORMED', 'PREFERENCES_SUBMITTED'].includes(item.status)
+    );
+    const readyForAllocation = allocationClusters.length > 0 && allocationClusters.every(item => item.status === 'PREFERENCES_SUBMITTED');
+    const currentPhase = db.getActiveSemester()?.activePhase || 1;
+    // Phase changes are monotonic; a late/stale preference submission must not
+    // move an already advanced allocation cycle backwards.
+    if (readyForAllocation && currentPhase < 5) db.updateActiveSemesterPhase(5);
     db.save();
-    return { success: true, cluster };
+    return { success: true, cluster, activePhase: db.getActiveSemester()?.activePhase, readyForAllocation };
   }
 
   /**
@@ -355,7 +446,11 @@ export class AllocationEngine {
    * - If all 3 preferences taken -> UNALLOCATED -> Caretaker reviews.
    */
   static runAllocationEngine() {
-    const clusters = db.getCollection('clusters').filter(c => c.preferences && c.preferences.length > 0);
+    const clusters = db.getCollection('clusters').filter(c =>
+      ['FORMED', 'PREFERENCES_SUBMITTED'].includes(c.status) &&
+      c.memberIds?.length === 4 &&
+      c.preferences?.length > 0
+    );
     const roomPairs = db.getCollection('roomPairs');
     const users = db.getCollection('users');
     const config = db.getConfig();
@@ -466,11 +561,16 @@ export class AllocationEngine {
       }
     }
 
-    db.updateActiveSemesterPhase(6);
+    // Phase 6 remains open only if a caretaker must manually resolve an unallocated cluster.
+    // Never move a completed Phase 8 cycle backwards if an admin reruns the engine.
+    const currentPhase = db.getActiveSemester()?.activePhase || 1;
+    const nextPhase = currentPhase >= 8 ? 8 : (unallocatedResults.length > 0 ? 6 : 7);
+    db.updateActiveSemesterPhase(nextPhase);
     db.save();
 
     return {
       success: true,
+      activePhase: db.getActiveSemester()?.activePhase,
       allocatedCount: allocatedResults.length,
       unallocatedCount: unallocatedResults.length,
       allocated: allocatedResults,
@@ -485,8 +585,13 @@ export class AllocationEngine {
   static manualAssignRoomPair(clusterId, roomPairId) {
     const cluster = db.findById('clusters', clusterId);
     if (!cluster) throw new Error('Cluster not found');
+    if (cluster.status !== 'UNALLOCATED') throw new Error('Only an unallocated cluster can receive a manual room assignment');
+    if (cluster.memberIds?.length !== 4) throw new Error('Only complete four-student clusters can be assigned a room pair');
     const rp = db.findById('roomPairs', roomPairId);
     if (!rp) throw new Error('Room pair not found');
+    if (cluster.eligibleHostels?.length && !cluster.eligibleHostels.includes(rp.hostelName)) {
+      throw new Error(`Room pair ${rp.pairNumber} is not in this cluster's eligible hostels`);
+    }
     if (rp.status !== 'AVAILABLE') throw new Error('Selected room pair is not available');
 
     const users = db.getCollection('users');
@@ -525,8 +630,10 @@ export class AllocationEngine {
       };
     });
 
+    const hasUnallocatedClusters = db.getCollection('clusters').some(item => item.status === 'UNALLOCATED');
+    if (!hasUnallocatedClusters) db.updateActiveSemesterPhase(7);
     db.save();
-    return { success: true, cluster, roomPair: rp };
+    return { success: true, cluster, roomPair: rp, activePhase: db.getActiveSemester()?.activePhase };
   }
 
   /**
@@ -539,18 +646,46 @@ export class AllocationEngine {
     if (cluster.status !== 'ALLOCATED') {
       throw new Error('Payment can only be processed after room pair is allocated');
     }
+    if (!cluster.memberIds?.includes(studentId)) {
+      throw new Error('Only a member of this allocated cluster can make its payment');
+    }
+    const paymentAmount = Number(amount);
+    if (!Number.isFinite(paymentAmount) || paymentAmount <= 0) {
+      throw new Error('Payment amount must be a positive number');
+    }
 
-    cluster.paymentStatus = 'PAID';
-    cluster.paymentReceipt = {
-      receiptNumber: `REC-${Date.now()}`,
-      paidBy: studentId,
-      amount: amount || 80000, // ₹55,000 Hostel + ₹25,000 Mess
+    cluster.paymentRecords = Array.isArray(cluster.paymentRecords) ? cluster.paymentRecords : [];
+    if (cluster.paymentRecords.some(record => record.studentId === studentId)) {
+      throw new Error('You have already completed payment for this cluster');
+    }
+    cluster.paymentRecords.push({
+      studentId,
+      amount: paymentAmount,
       method: paymentMethod,
+      receiptNumber: `REC-${Date.now()}-${studentId}`,
       timestamp: new Date().toISOString(),
       status: 'PAID'
-    };
+    });
 
-    // Phase 8: Confirm Allocation immediately upon payment
+    const allMembersPaid = cluster.memberIds.every(memberId =>
+      cluster.paymentRecords.some(record => record.studentId === memberId)
+    );
+    if (!allMembersPaid) {
+      cluster.paymentStatus = 'PARTIALLY_PAID';
+      cluster.paymentReceipt = cluster.paymentRecords.at(-1);
+      db.updateActiveSemesterPhase(7);
+      db.save();
+      return {
+        success: true,
+        pendingPayment: true,
+        activePhase: 7,
+        cluster,
+        message: `Payment recorded. ${cluster.memberIds.length - cluster.paymentRecords.length} cluster member(s) still need to complete payment.`
+      };
+    }
+
+    cluster.paymentStatus = 'PAID';
+    cluster.paymentReceipt = cluster.paymentRecords.at(-1);
     return this.confirmAllocation(clusterId);
   }
 
@@ -591,14 +726,23 @@ export class AllocationEngine {
       });
     });
 
-    db.updateActiveSemesterPhase(8);
+    // Keep Phase 7 open until every allocated cluster has paid. Only then is
+    // the global cycle ready for Phase 8 confirmation.
+    const allocationClusters = db.getCollection('clusters').filter(item =>
+      ['ALLOCATED', 'CONFIRMED'].includes(item.status)
+    );
+    const allClustersConfirmed = allocationClusters.length > 0 && allocationClusters.every(item => item.status === 'CONFIRMED');
+    db.updateActiveSemesterPhase(allClustersConfirmed ? 8 : 7);
     db.save();
 
     return {
       success: true,
       cluster,
       roomPair: rp,
-      message: 'Allocation officially confirmed! Resident records and hostel occupancies updated.'
+      activePhase: db.getActiveSemester()?.activePhase,
+      message: allClustersConfirmed
+        ? 'Allocation officially confirmed! All clusters have paid, and the system advanced to Phase 8.'
+        : 'Payment confirmed for your cluster. Phase 7 remains open for the remaining allocated clusters.'
     };
   }
 }

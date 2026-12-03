@@ -14,6 +14,7 @@ export class AdminPortal {
     this.complaints = [];
     this.caretakers = [];
     this.pendingHomeLeaves = [];
+    this.allocationStatusData = null;
   }
 
   async init() {
@@ -24,7 +25,7 @@ export class AdminPortal {
 
   async fetchAllData() {
     try {
-      const [uRes, hRes, rpRes, rRes, sRes, cRes, complaintsRes, leavesRes] = await Promise.all([
+      const [uRes, hRes, rpRes, rRes, sRes, cRes, complaintsRes, leavesRes, allocationRes] = await Promise.all([
         fetch('/api/admin/users'),
         fetch('/api/admin/hostels'),
         fetch('/api/admin/room-pairs'),
@@ -32,7 +33,8 @@ export class AdminPortal {
         fetch('/api/admin/semesters'),
         fetch('/api/admin/config'),
         fetch('/api/complaints/admin/queue'),
-        fetch('/api/leaves/admin/home-leaves')
+        fetch('/api/leaves/admin/home-leaves'),
+        fetch('/api/allocation/status')
       ]);
 
       const uData = await uRes.json();
@@ -43,6 +45,7 @@ export class AdminPortal {
       const cData = await cRes.json();
       const complaintData = await complaintsRes.json();
       const leaveData = await leavesRes.json();
+      this.allocationStatusData = allocationRes.ok ? await allocationRes.json() : null;
 
       this.users = uData.users || [];
       this.hostels = hData.hostels || [];
@@ -68,8 +71,7 @@ export class AdminPortal {
       { id: 'semesters', icon: 'fa-calendar-days', label: 'Semester Management' },
       { id: 'hostels', icon: 'fa-building', label: 'Hostels & Room Suites' },
       { id: 'users', icon: 'fa-users-gear', label: 'User Directory & CGPA' },
-      { id: 'complaints', icon: 'fa-triangle-exclamation', label: 'Complaints & SLA' },
-            { id: 'leaves', icon: 'fa-plane-departure', label: 'Home Leave Approvals', badge: this.pendingHomeLeaves.length || null }
+      { id: 'complaints', icon: 'fa-triangle-exclamation', label: 'Complaints & SLA' }
     ];
 
     const contentHtml = `
@@ -117,22 +119,22 @@ export class AdminPortal {
   // Section 23, 46, 49: Dynamic Eligibility Rules (Stored as Data, Not Hard-coded)
   renderRulesSection() {
     return `
-      <div class="grid-2" style="margin-bottom: 24px;">
-        <div class="card">
+      <div class="rules-layout" style="margin-bottom: 24px;">
+        <div class="card rules-builder-card">
           <div class="card-header">
-            <h3 class="card-title"><i class="fa-solid fa-plus-circle"></i> Create Dynamic Eligibility Rule</h3>
+            <div>
+              <h3 class="card-title"><i class="fa-solid fa-plus-circle"></i> Add Eligibility Rule</h3>
+              <p class="card-subtitle">Define who can access each hostel based on year, gender, and CGPA.</p>
+            </div>
           </div>
-          <p style="color: var(--text-secondary); font-size: 0.85rem; margin-bottom: 16px;">
-            Section 23 & 49 Invariant: University rules are stored in the database as configuration, not hard-coded into Java/code logic.
-          </p>
 
           <div class="grid-2">
             <div class="form-group">
               <label class="form-label">Academic Year</label>
               <select id="rule-year" class="form-select">
-                <option value="3">3rd Year</option>
-                <option value="4">4th Year</option>
                 <option value="2">2nd Year</option>
+                <option value="3" selected>3rd Year</option>
+                <option value="4">4th Year</option>
               </select>
             </div>
             <div class="form-group">
@@ -156,7 +158,7 @@ export class AdminPortal {
           </div>
 
           <div class="form-group">
-            <label class="form-label">Eligible Hostels (Hold Ctrl to select multiple)</label>
+            <label class="form-label">Eligible Hostels <span class="form-hint">Select multiple with Ctrl/Cmd</span></label>
             <select id="rule-hostels" class="form-select" multiple style="height: 100px;">
               ${this.hostels.map(h => `<option value="${h.name}">${h.name} (${h.gender})</option>`).join('')}
             </select>
@@ -168,14 +170,17 @@ export class AdminPortal {
         </div>
 
         <!-- Current Rules Table -->
-        <div class="card">
+        <div class="card rules-list-card">
           <div class="card-header">
-            <h3 class="card-title"><i class="fa-solid fa-list-ol"></i> Active Rules</h3>
-            <span class="status-pill success">${this.rules.length} Rules Active</span>
+            <div>
+              <h3 class="card-title"><i class="fa-solid fa-list-ol"></i> Active Rules</h3>
+              <p class="card-subtitle">Current hostel eligibility configuration</p>
+            </div>
+            <span class="status-pill success">${this.rules.length} active</span>
           </div>
 
           <div class="table-wrapper">
-            <table class="table">
+            <table class="table rules-table">
               <thead>
                 <tr>
                   <th>Target</th>
@@ -191,7 +196,7 @@ export class AdminPortal {
                     <td>${r.minCgpa.toFixed(2)} - ${r.maxCgpa.toFixed(2)}</td>
                     <td>
                       <div style="display: flex; gap: 4px; flex-wrap: wrap;">
-                        ${r.eligibleHostels.map(h => `<span class="status-pill info" style="font-size: 0.65rem;">${h}</span>`).join('')}
+                        ${r.eligibleHostels.map(h => `<span class="status-pill info" style="font-size: 0.65rem;" title="${h}">${h.replace(/\s*\([^)]*\)/, '')}</span>`).join('')}
                       </div>
                     </td>
                     <td>
@@ -257,13 +262,20 @@ export class AdminPortal {
   // Section 47: Semester Management
   renderSemestersSection() {
     const sem = this.semesters[0] || {};
+    const hasSubmittedPreferences = this.allocationStatusData?.clusters?.some(cluster =>
+      cluster.status === 'PREFERENCES_SUBMITTED' && cluster.preferences?.length > 0
+    );
+    const canRunAllocation = sem.allotmentStatus === 'ACTIVE' && (sem.activePhase === 5 || hasSubmittedPreferences);
     return `
-      <div class="card" style="max-width: 800px; margin: 0 auto;">
+      <div class="card semester-management-card">
         <div class="card-header">
-          <h3 class="card-title"><i class="fa-solid fa-calendar-check"></i> Academic Semester Timeline & Deadlines</h3>
-          <span class="status-pill success">${sem.status}</span>
+          <div>
+            <h3 class="card-title"><i class="fa-solid fa-calendar-check"></i> Academic Semester</h3>
+            <p class="card-subtitle">Set the current term, phase, and important allocation deadlines.</p>
+          </div>
         </div>
 
+        <div class="semester-section-label">Semester settings</div>
         <div class="grid-2">
           <div class="form-group">
             <label class="form-label">Academic Term Name</label>
@@ -284,6 +296,7 @@ export class AdminPortal {
           </div>
         </div>
 
+        <div class="semester-section-label" style="margin-top: 8px;">Allocation deadlines</div>
         <div class="grid-3">
           <div class="form-group">
             <label class="form-label">Pre-Allocation Deadline</label>
@@ -299,7 +312,25 @@ export class AdminPortal {
           </div>
         </div>
 
-        <button class="btn btn-primary" id="btn-save-semester">Update Semester Settings</button>
+        <div class="semester-action-area">
+          <div class="semester-action-group">
+            <div class="semester-action-label">Save changes</div>
+            <button class="btn btn-primary" id="btn-save-semester">Update Semester Settings</button>
+          </div>
+          <div class="semester-action-group">
+            <div class="semester-action-label">Workflow actions</div>
+            <div class="semester-action-row">
+              ${sem.allotmentStatus !== 'ACTIVE' ? `<button class="btn btn-success" id="btn-start-allotment">Start Global Allotment</button>` : `<button class="btn btn-secondary" id="btn-end-allotment">Close Allotment Cycle</button>`}
+              <button class="btn btn-primary" id="btn-form-clusters">Form Eligible Clusters</button>
+              ${sem.allotmentStatus === 'ACTIVE' ? `<button class="btn btn-primary" id="btn-run-allocation" ${!canRunAllocation ? 'disabled title="Submit room preferences for at least one formed cluster first"' : ''}>Run Allocation Engine</button>` : ''}
+            </div>
+          </div>
+          <div class="semester-action-group semester-reset-group">
+            <div class="semester-action-label">Reset</div>
+            <button class="btn btn-secondary" id="btn-reset-allotment">Reset to Not Started</button>
+          </div>
+        </div>
+        <p class="semester-help-text">These controls apply to the global room-allotment cycle across all hostels. Workflow actions advance phases automatically.</p>
       </div>
     `;
   }
@@ -307,6 +338,45 @@ export class AdminPortal {
   // Section 45: Hostels & Rooms
   renderHostelsSection() {
     return `
+      <div class="card hostel-management-card" style="margin-bottom: 20px;">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title"><i class="fa-solid fa-hotel"></i> Add Hostel</h3>
+            <p class="card-subtitle">Create a hostel and choose which academic years may be assigned to it.</p>
+          </div>
+        </div>
+        <div class="grid-3">
+          <div class="form-group">
+            <label class="form-label">Hostel Name *</label>
+            <input id="new-hostel-name" class="form-input" type="text">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Gender *</label>
+            <select id="new-hostel-gender" class="form-select">
+              <option value="Male">Male</option>
+              <option value="Female">Female</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Capacity *</label>
+            <input id="new-hostel-capacity" class="form-input" type="number" min="1" value="120">
+          </div>
+        </div>
+        <div class="grid-3">
+          <div class="form-group">
+            <label class="form-label">Total Floors</label>
+            <input id="new-hostel-floors" class="form-input" type="number" min="1" value="3">
+          </div>
+          <div class="form-group" style="grid-column: span 2;">
+            <label class="form-label">Eligible Academic Years *</label>
+            <div class="hostel-year-options" style="display:flex;gap:16px;flex-wrap:wrap;padding-top:8px;">
+              ${[1, 2, 3, 4].map(year => `<label style="display:flex;align-items:center;gap:7px;font-size:.88rem;"><input type="checkbox" class="new-hostel-year" value="${year}"> Year ${year}</label>`).join('')}
+            </div>
+          </div>
+        </div>
+        <button class="btn btn-primary" id="btn-add-hostel"><i class="fa-solid fa-plus"></i> Add Hostel</button>
+      </div>
+
       <div class="grid-2">
         <div class="card">
           <div class="card-header">
@@ -320,6 +390,7 @@ export class AdminPortal {
                   <th>Gender</th>
                   <th>Eligible Years</th>
                   <th>Capacity</th>
+                  <th>Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -327,8 +398,13 @@ export class AdminPortal {
                   <tr>
                     <td><strong>${h.name}</strong></td>
                     <td>${h.gender}</td>
-                    <td>Years ${h.eligibleYears?.join(', ')}</td>
+                    <td>
+                      <div style="display:flex;gap:8px;flex-wrap:wrap;min-width:170px;">
+                        ${[1, 2, 3, 4].map(year => `<label style="display:flex;align-items:center;gap:4px;font-size:.78rem;white-space:nowrap;"><input type="checkbox" class="existing-hostel-year" data-hostel-id="${h.id}" value="${year}" ${h.eligibleYears?.map(Number).includes(year) ? 'checked' : ''}> Y${year}</label>`).join('')}
+                      </div>
+                    </td>
                     <td>${h.capacity} beds</td>
+                    <td><button class="btn btn-secondary btn-sm btn-save-hostel-years" data-id="${h.id}">Save</button></td>
                   </tr>
                 `).join('')}
               </tbody>
@@ -368,7 +444,7 @@ export class AdminPortal {
     `;
   }
 
-  // Section 45 & 5: User Management & CGPA Maintenance
+
   renderLeaveApprovalsSection() {
     return `<div class="card"><div class="card-header"><h3 class="card-title">Home Leave Approvals</h3><button class="btn btn-secondary btn-sm" id="btn-refresh-admin-leaves">Refresh</button></div>
       ${this.pendingHomeLeaves.length ? this.pendingHomeLeaves.map(request => `<div style="padding:14px;border-bottom:1px solid var(--border-color);display:flex;justify-content:space-between;gap:12px;align-items:center;"><div><strong>${request.studentName}</strong><div style="font-size:.82rem;color:var(--text-secondary);">${request.fromDate} to ${request.toDate} · ${request.reason}</div></div><div><button class="btn btn-primary btn-sm btn-admin-leave-action" data-id="${request.id}" data-action="APPROVE">Approve & issue pass</button> <button class="btn btn-secondary btn-sm btn-admin-leave-action" data-id="${request.id}" data-action="REJECT">Reject</button></div></div>`).join('') : '<div class="empty-state">No home leave requests are awaiting approval.</div>'}</div>`;
@@ -527,6 +603,62 @@ export class AdminPortal {
       });
     });
 
+    // Add Hostel with academic-year distribution
+    const btnAddHostel = document.getElementById('btn-add-hostel');
+    btnAddHostel?.addEventListener('click', async () => {
+      const name = document.getElementById('new-hostel-name').value.trim();
+      const gender = document.getElementById('new-hostel-gender').value;
+      const capacity = Number(document.getElementById('new-hostel-capacity').value);
+      const totalFloors = Number(document.getElementById('new-hostel-floors').value);
+      const eligibleYears = Array.from(document.querySelectorAll('.new-hostel-year:checked')).map(input => Number(input.value));
+      if (!name || !capacity || !totalFloors || eligibleYears.length === 0) {
+        this.app.toast('Enter the hostel details and select at least one eligible year.', 'warning');
+        return;
+      }
+      try {
+        const res = await fetch('/api/admin/hostels', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, gender, capacity, totalFloors, eligibleYears })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not add hostel');
+        this.app.toast('Hostel added with academic-year eligibility.', 'success');
+        await this.fetchAllData();
+        this.render();
+        this.attachEvents();
+      } catch (err) {
+        this.app.toast(err.message, 'danger');
+      }
+    });
+
+    // Update academic-year eligibility for existing hostels
+    document.querySelectorAll('.btn-save-hostel-years').forEach(button => {
+      button.addEventListener('click', async () => {
+        const hostelId = button.dataset.id;
+        const eligibleYears = Array.from(document.querySelectorAll(`.existing-hostel-year[data-hostel-id="${hostelId}"]:checked`)).map(input => Number(input.value));
+        if (eligibleYears.length === 0) {
+          this.app.toast('Select at least one eligible academic year.', 'warning');
+          return;
+        }
+        try {
+          const res = await fetch(`/api/admin/hostels/${hostelId}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ eligibleYears })
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Could not update hostel years');
+          this.app.toast('Hostel academic-year eligibility updated.', 'success');
+          await this.fetchAllData();
+          this.render();
+          this.attachEvents();
+        } catch (err) {
+          this.app.toast(err.message, 'danger');
+        }
+      });
+    });
+
     // Save Config
     const btnSaveConfig = document.getElementById('btn-save-config');
     if (btnSaveConfig) {
@@ -564,6 +696,9 @@ export class AdminPortal {
         const sem = this.semesters[0];
         const phase = Number(document.getElementById('sem-phase').value);
         const name = document.getElementById('sem-name').value;
+        const preAllocationDeadline = document.getElementById('sem-pre-deadline').value;
+        const roomSelectionDeadline = document.getElementById('sem-sel-deadline').value;
+        const paymentDeadline = document.getElementById('sem-pay-deadline').value;
 
         try {
           const res = await fetch('/api/admin/semesters/update', {
@@ -573,7 +708,10 @@ export class AdminPortal {
               id: sem.id,
               updates: {
                 name,
-                activePhase: phase
+                activePhase: phase,
+                preAllocationDeadline,
+                roomSelectionDeadline,
+                paymentDeadline
               }
             })
           });
@@ -587,6 +725,7 @@ export class AdminPortal {
         }
       });
     }
+
 
     document.getElementById('btn-refresh-admin-leaves')?.addEventListener('click', async () => { await this.fetchAllData(); this.render(); this.attachEvents(); });
     document.querySelectorAll('.btn-admin-leave-action').forEach(btn => btn.addEventListener('click', async () => {
@@ -623,6 +762,21 @@ export class AdminPortal {
         } catch (err) { this.app.toast(err.message, 'danger'); }
       });
     });
+
+    const updateAllotmentLifecycle = async (endpoint, body = {}) => {
+      try {
+        const res = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not update allotment lifecycle');
+        this.app.toast(data.message || 'Allotment lifecycle updated.', 'success');
+        await this.fetchAllData(); this.render(); this.attachEvents(); this.app.refreshHeaderBadge();
+      } catch (error) { this.app.toast(error.message, 'danger'); }
+    };
+    document.getElementById('btn-start-allotment')?.addEventListener('click', () => updateAllotmentLifecycle('/api/allocation/start-phase', { phase: Number(document.getElementById('sem-phase')?.value || 1) }));
+    document.getElementById('btn-form-clusters')?.addEventListener('click', () => updateAllotmentLifecycle('/api/allocation/form-clusters'));
+    document.getElementById('btn-run-allocation')?.addEventListener('click', () => updateAllotmentLifecycle('/api/allocation/run-engine'));
+    document.getElementById('btn-end-allotment')?.addEventListener('click', () => updateAllotmentLifecycle('/api/allocation/end-phase'));
+    document.getElementById('btn-reset-allotment')?.addEventListener('click', () => updateAllotmentLifecycle('/api/allocation/reset-phase'));
 
     // Save User CGPA
     document.querySelectorAll('.btn-save-user-cgpa').forEach(btn => {

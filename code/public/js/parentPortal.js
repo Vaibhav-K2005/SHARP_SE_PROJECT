@@ -18,9 +18,11 @@ export class ParentPortal {
   async fetchParentData() {
     try {
       if (this.user.studentRollNumber) {
-        const usersRes = await fetch('/api/admin/users');
-        const { users } = await usersRes.json();
-        this.linkedStudent = users.find(u => u.rollNumber === this.user.studentRollNumber);
+        const studentRes = await fetch('/api/auth/linked-student');
+        if (studentRes.ok) {
+          const { student } = await studentRes.json();
+          this.linkedStudent = student;
+        }
       }
     } catch (err) {
       console.error('Failed to fetch parent data:', err);
@@ -109,15 +111,10 @@ export class ParentPortal {
         }
 
         try {
-          const res = await fetch('/api/auth/register', {
+          const res = await fetch('/api/auth/link-student', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              role: 'parent',
-              fullName: this.user.fullName,
-              email: this.user.email,
-              studentRollNumber: roll
-            })
+            body: JSON.stringify({ studentRollNumber: roll })
           });
           const data = await res.json();
           if (!res.ok) throw new Error(data.error);

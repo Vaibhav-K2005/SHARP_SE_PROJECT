@@ -23,6 +23,7 @@ class Database {
     const fileData = this.loadFromFile();
     this.data = fileData || getInitialData();
     this.ensureLaundryStaffDemoAccount();
+    this.ensureDevelopmentDemoPasswords();
 
     const mongoUri = process.env.MONGODB_URI;
     if (mongoUri) {
@@ -52,6 +53,14 @@ class Database {
     if (!fileData && !this.mongoCollection) {
       this.saveToFile();
     }
+  }
+
+  ensureDevelopmentDemoPasswords() {
+    if (process.env.NODE_ENV === 'production') return;
+    const demoIds = new Set(['admin-1', 'caretaker-m', 'mess-manager-o', 'laundry-staff-o']);
+    this.data?.users?.forEach(user => {
+      if (demoIds.has(user.id) && !user.passwordHash) user.passwordHash = '$2b$12$F4chtdjuUPqWONsx5lUxpux6f3dNeNAzmt2PoLFjB9Y6z.CDJfEZ2';
+    });
   }
 
   ensureLaundryStaffDemoAccount() {

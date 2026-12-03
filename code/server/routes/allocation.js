@@ -3,8 +3,13 @@ import express from 'express';
 import { db } from '../data/db.js';
 import { AllocationEngine } from '../services/allocationEngine.js';
 import { notifyStudents } from '../utils/notifications.js';
+import { authenticate, requireRole } from '../middleware/auth.js';
 
 const router = express.Router();
+
+const sameAllocationGroup = (first, second) =>
+  String(first?.gender || '').trim().toLowerCase() === String(second?.gender || '').trim().toLowerCase() &&
+  Number(first?.academicYear) === Number(second?.academicYear);
 
 function buildPendingMembers(members, leaderId) {
   return members.map(member => ({
@@ -40,7 +45,7 @@ function finalizeClusterIfApproved(cluster) {
 }
 
 // 1. Get Allocation Status & Overview
-router.get('/status', (req, res) => {
+router.get('/status', authenticate, (req, res) => {
   const activeSemester = db.getActiveSemester();
   const config = db.getConfig();
   const clusters = db.getCollection('clusters');
@@ -62,15 +67,17 @@ router.get('/status', (req, res) => {
       availableRoomPairs: roomPairs.filter(rp => rp.status === 'AVAILABLE').length,
       totalPreferencesSubmitted: studentPreferences.length
     },
-    clusters,
+    clusters: req.auth.role === 'student' ? clusters.filter(cluster => cluster.memberIds?.includes(req.auth.id) || cluster.pendingMembers?.some(member => member.studentId === req.auth.id)) : clusters,
     hostels,
-    studentPreferences
+    studentPreferences: req.auth.role === 'student' ? studentPreferences.filter(preference => preference.studentId === req.auth.id) : studentPreferences
   });
 });
 
 // 2. Student Submits Pre-Allocation Preference (Option A, B, or C)
-router.post('/preference', (req, res) => {
-  const { studentId, rollNumber, preferenceOption, partnerRollNumber, clusterRollNumbers, preferredHostels } = req.body;
+router.post('/preference', authenticate, requireRole('student'), (req, res) => {
+  const { preferenceOption, partnerRollNumber, clusterRollNumbers, preferredHostels } = req.body;
+  const studentId = req.auth.id;
+  const rollNumber = req.auth.rollNumber;
 
   if (!studentId || !rollNumber || !preferenceOption) {
     return res.status(400).json({ error: 'Missing studentId, rollNumber, or preferenceOption' });
@@ -78,9 +85,12 @@ router.post('/preference', (req, res) => {
 
   const activeSemester = db.getActiveSemester();
   if (!activeSemester || activeSemester.allotmentStatus !== 'ACTIVE') {
-    return res.status(403).json({ 
-      error: 'Room allotment phase is currently not active. The caretaker has not started the allotment window yet.' 
+    return res.status(403).json({
+      error: 'Room allotment phase is currently not active. The Admin has not started the global allotment window yet.'
     });
+  }
+  if (Number(activeSemester.activePhase || 1) > 1) {
+    return res.status(409).json({ error: 'Phase 1 preference submission has ended. Continue with the cluster and room-selection steps.' });
   }
 
   const student = db.findById('users', studentId);
@@ -111,9 +121,20 @@ router.post('/preference', (req, res) => {
       return res.status(400).json({ error: 'You cannot select yourself as a roommate' });
     }
     const cleanPartnerRoll = partnerRollNumber.trim().toUpperCase();
-    const existingPartner = db.findOne('users', u => u.rollNumber?.toUpperCase() === cleanPartnerRoll);
+    const existingPartner = db.findOne('users', u => u.role === 'student' && u.rollNumber?.toUpperCase() === cleanPartnerRoll);
     if (existingPartner && existingPartner.clusterId) {
       return res.status(400).json({ error: `Partner student (${cleanPartnerRoll}) is already in a formed cluster.` });
+    }
+    if (existingPartner && !sameAllocationGroup(student, existingPartner)) {
+      return res.status(400).json({ error: 'Roommates must have the same gender and academic year.' });
+    }
+    const pendingRequest = db.findOne('roommateInvitations', invitation =>
+      invitation.fromStudentId === studentId &&
+      invitation.toRollNumber === cleanPartnerRoll &&
+      invitation.status === 'PENDING'
+    );
+    if (pendingRequest) {
+      return res.status(400).json({ error: `A roommate request to ${cleanPartnerRoll} is already pending.` });
     }
   }
 
@@ -153,6 +174,10 @@ router.post('/preference', (req, res) => {
         return res.status(400).json({ error: `Student with roll number ${r} already has a pending cluster invitation.` });
       }
       members.push(member);
+    }
+
+    if (!members.every(member => sameAllocationGroup(student, member))) {
+      return res.status(400).json({ error: 'All cluster members must have the same gender and academic year.' });
     }
 
     const clustersColl = db.getCollection('clusters');
@@ -207,18 +232,131 @@ router.post('/preference', (req, res) => {
     preferencesColl.push(prefEntry);
   }
 
+  // Re-submitting a preference replaces any unresolved request sent by this student.
+  db.getCollection('roommateInvitations').forEach(invitation => {
+    if (invitation.fromStudentId === student.id && invitation.status === 'PENDING') {
+      invitation.status = 'CANCELLED';
+      invitation.respondedAt = new Date().toISOString();
+    }
+  });
+
+  let roommateInvitation = null;
+  if (preferenceOption === 'OPTION_B') {
+    const targetRoll = partnerRollNumber.trim().toUpperCase();
+    roommateInvitation = {
+      id: `roommate-invite-${Date.now()}-${Math.floor(Math.random() * 100000)}`,
+      fromStudentId: student.id,
+      fromRollNumber: student.rollNumber,
+      fromStudentName: student.fullName,
+      toRollNumber: targetRoll,
+      status: 'PENDING',
+      createdAt: new Date().toISOString(),
+      respondedAt: null
+    };
+    db.getCollection('roommateInvitations').push(roommateInvitation);
+
+    const registeredPartner = db.findOne('users', user =>
+      user.role === 'student' && user.rollNumber?.toUpperCase() === targetRoll
+    );
+    if (registeredPartner) {
+      notifyStudents(
+        `${student.fullName} (${student.rollNumber}) wants to be your roommate. Open Room Allocation to approve or decline.`,
+        'Roommate request',
+        [registeredPartner.id]
+      );
+    }
+  }
+
   db.save();
   res.json({ 
     success: true, 
     preference: prefEntry, 
     cluster: createdCluster,
-    message: createdCluster ? 'Cluster invitation sent. Room selection unlocks after all invited students approve Cluster #' + createdCluster.clusterNumber : 'Preference saved successfully! Waiting for Caretaker cluster formation.' 
+    roommateInvitation,
+    message: createdCluster
+      ? 'Cluster invitation sent. Room selection unlocks after all invited students approve Cluster #' + createdCluster.clusterNumber
+      : roommateInvitation
+        ? `Roommate request saved for ${roommateInvitation.toRollNumber}. It will appear when that student registers and signs in.`
+        : 'Preference saved successfully! Waiting for global cluster formation.'
   });
 });
 
-// 3. Student: pending cluster invitations and responses
-router.get('/cluster-invitations/:studentId', (req, res) => {
+// 3. Student: pending roommate requests and cluster invitations
+router.get('/roommate-invitations', authenticate, requireRole('student'), (req, res) => {
+  const rollNumber = req.auth.rollNumber?.trim().toUpperCase();
+  const invitations = db.find('roommateInvitations', invitation =>
+    invitation.toRollNumber === rollNumber && invitation.status === 'PENDING'
+  );
+  res.json({ invitations });
+});
+
+router.post('/roommate-invitations/respond', authenticate, requireRole('student'), (req, res) => {
+  const { invitationId, decision } = req.body;
+  if (!invitationId || !['APPROVED', 'DENIED'].includes(decision)) {
+    return res.status(400).json({ error: 'invitationId and a decision of APPROVED or DENIED are required' });
+  }
+
+  const invitation = db.findById('roommateInvitations', invitationId);
+  const student = db.findById('users', req.auth.id);
+  if (!invitation || invitation.toRollNumber !== req.auth.rollNumber?.trim().toUpperCase() || invitation.status !== 'PENDING') {
+    return res.status(404).json({ error: 'Pending roommate request not found' });
+  }
+  if (!student || student.clusterId) {
+    return res.status(400).json({ error: 'You cannot respond because you are already in a formed cluster.' });
+  }
+
+  invitation.status = decision;
+  invitation.respondedAt = new Date().toISOString();
+  if (decision === 'APPROVED') {
+    const sender = db.findById('users', invitation.fromStudentId);
+    const senderPreference = db.findOne('studentPreferences', preference =>
+      preference.studentId === invitation.fromStudentId &&
+      preference.preferenceOption === 'OPTION_B' &&
+      preference.partnerRollNumber === student.rollNumber
+    );
+    if (!sender || sender.clusterId || !senderPreference) {
+      invitation.status = 'CANCELLED';
+      db.save();
+      return res.status(400).json({ error: 'This request is no longer available because the sender changed their allocation preference.' });
+    }
+    if (!sameAllocationGroup(sender, student)) {
+      invitation.status = 'CANCELLED';
+      db.save();
+      return res.status(400).json({ error: 'Roommates must have the same gender and academic year.' });
+    }
+
+    const preferences = db.getCollection('studentPreferences');
+    const targetIndex = preferences.findIndex(preference => preference.studentId === student.id);
+    const reciprocalPreference = {
+      id: `pref-${student.rollNumber}`,
+      studentId: student.id,
+      rollNumber: student.rollNumber,
+      preferenceOption: 'OPTION_B',
+      partnerRollNumber: sender.rollNumber,
+      clusterRollNumbers: null,
+      preferredHostels: [],
+      status: 'PENDING_FORMATION',
+      clusterId: null,
+      submittedAt: new Date().toISOString()
+    };
+    if (targetIndex >= 0) preferences[targetIndex] = reciprocalPreference;
+    else preferences.push(reciprocalPreference);
+    notifyStudents(`${student.fullName} (${student.rollNumber}) approved your roommate request.`, 'Roommate request approved', [sender.id]);
+  }
+
+  db.save();
+  res.json({
+    success: true,
+    invitation,
+    message: decision === 'APPROVED'
+      ? 'Roommate request approved. You will be kept together when eligible clusters are formed.'
+      : 'Roommate request declined.'
+  });
+});
+
+router.get('/cluster-invitations/:studentId', authenticate, requireRole('student'), (req, res) => {
   const studentId = req.params.studentId;
+  if (studentId !== req.auth.id) return res.status(403).json({ error: 'You cannot view another student\'s invitations' });
   const clusters = db.getCollection('clusters');
   const invitations = clusters.filter(c =>
     c.status === 'PENDING_APPROVAL' &&
@@ -227,8 +365,9 @@ router.get('/cluster-invitations/:studentId', (req, res) => {
   res.json({ invitations });
 });
 
-router.post('/cluster-invitations/respond', (req, res) => {
-  const { clusterId, studentId, decision } = req.body;
+router.post('/cluster-invitations/respond', authenticate, requireRole('student'), (req, res) => {
+  const { clusterId, decision } = req.body;
+  const studentId = req.auth.id;
   if (!clusterId || !studentId || !['APPROVED', 'DENIED'].includes(decision)) {
     return res.status(400).json({ error: 'clusterId, studentId, and decision APPROVED/DENIED are required' });
   }
@@ -260,8 +399,9 @@ router.post('/cluster-invitations/respond', (req, res) => {
   res.json({ success: true, cluster, message: decision === 'APPROVED' ? 'Cluster invitation approved.' : 'Cluster invitation denied. The leader can invite a replacement.' });
 });
 
-router.post('/cluster-invitations/replace-member', (req, res) => {
-  const { clusterId, leaderId, oldRollNumber, newRollNumber } = req.body;
+router.post('/cluster-invitations/replace-member', authenticate, requireRole('student'), (req, res) => {
+  const { clusterId, oldRollNumber, newRollNumber } = req.body;
+  const leaderId = req.auth.id;
   if (!clusterId || !leaderId || !oldRollNumber || !newRollNumber) {
     return res.status(400).json({ error: 'clusterId, leaderId, oldRollNumber, and newRollNumber are required' });
   }
@@ -284,6 +424,10 @@ router.post('/cluster-invitations/replace-member', (req, res) => {
   const newStudent = users.find(u => u.role === 'student' && u.rollNumber?.toUpperCase() === newRoll);
   if (!newStudent) return res.status(404).json({ error: `Student ${newRoll} is not registered yet.` });
   if (newStudent.clusterId) return res.status(400).json({ error: `Student ${newRoll} is already assigned to another cluster.` });
+  const leader = users.find(user => user.id === cluster.leaderId);
+  if (!leader || !sameAllocationGroup(leader, newStudent)) {
+    return res.status(400).json({ error: 'Replacement students must have the same gender and academic year as the cluster.' });
+  }
 
   const replaceIndex = cluster.pendingMembers.findIndex(pm => pm.rollNumber === oldRoll && pm.studentId !== leaderId);
   if (replaceIndex === -1) return res.status(404).json({ error: 'Replaceable invited member not found.' });
@@ -310,32 +454,55 @@ router.post('/cluster-invitations/replace-member', (req, res) => {
 });
 
 // 4. Caretaker / Admin Trigger: Form Clusters (Phase 2)
-router.post('/form-clusters', (req, res) => {
+router.post('/form-clusters', authenticate, requireRole('admin'), (req, res) => {
   try {
     const result = AllocationEngine.formClusters();
-    if ((result.formedClustersCount || 0) > 0) {
-      notifyStudents(`${result.formedClustersCount} cluster(s) have been formed. Check your student dashboard for your cluster status.`);
+    const formedClustersCount = result.formedClustersCount || 0;
+    if (formedClustersCount > 0) {
+      notifyStudents(`${formedClustersCount} cluster(s) have been formed. Check your student dashboard for your cluster status.`);
     }
-    res.json(result);
+    res.json({
+      ...result,
+      message: formedClustersCount > 0
+        ? `${formedClustersCount} complete cluster(s) of four were formed. Eligibility was calculated and room selection has automatically opened in Phase 4.`
+        : result.readyClusterCount > 0
+          ? 'Existing approved clusters are ready. Eligibility is available and Phase 4 room selection is open.'
+          : 'No complete cluster could be formed yet. A roommate pair needs another compatible pair, or two compatible unpaired students, because each allocation cluster contains exactly four students.'
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
 // 4. Cluster Leader Submits 3 Room Preferences (Phase 4)
-router.post('/submit-preferences', (req, res) => {
-  const { clusterId, leaderId, preferences } = req.body;
+router.post('/submit-preferences', authenticate, requireRole('student'), (req, res) => {
+  const { clusterId, preferences } = req.body;
+  const leaderId = req.auth.id;
+  const activeSemester = db.getActiveSemester();
+  if (!activeSemester || activeSemester.allotmentStatus !== 'ACTIVE' || ![4, 5].includes(Number(activeSemester.activePhase))) {
+    return res.status(409).json({ error: 'Room preference submission is not open in the current allocation phase.' });
+  }
   try {
     const result = AllocationEngine.submitRoomPreferences(clusterId, leaderId, preferences);
-    res.json(result);
+    if (result.readyForAllocation) {
+      notifyStudents('All eligible clusters have submitted room preferences. The allotment cycle has automatically advanced to Phase 5 for allocation processing.', 'Room preference phase complete');
+    }
+    res.json({
+      ...result,
+      message: result.readyForAllocation
+        ? 'Room preferences saved. All clusters are ready, so the cycle advanced automatically to Phase 5.'
+        : 'Room preferences saved. Phase 4 remains open until every formed cluster submits its preferences.'
+    });
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
 });
 
 // 5. Change Cluster Leader (Section 26)
-router.post('/change-leader', (req, res) => {
+router.post('/change-leader', authenticate, requireRole('student'), (req, res) => {
   const { clusterId, newLeaderId } = req.body;
+  const cluster = db.findById('clusters', clusterId);
+  if (!cluster || cluster.leaderId !== req.auth.id) return res.status(403).json({ error: 'Only the current cluster leader can change leadership' });
   try {
     const result = AllocationEngine.changeClusterLeader(clusterId, newLeaderId);
     res.json(result);
@@ -345,46 +512,90 @@ router.post('/change-leader', (req, res) => {
 });
 
 // 6. Caretaker / Admin Trigger: Run Allocation (Phase 5 & 6)
-router.post('/run-engine', (req, res) => {
+router.post('/run-engine', authenticate, requireRole('admin'), (req, res) => {
   try {
+    const workflowClusters = db.getCollection('clusters').filter(cluster =>
+      cluster.memberIds?.length === 4 &&
+      ['FORMED', 'PREFERENCES_SUBMITTED'].includes(cluster.status)
+    );
+    if (workflowClusters.length === 0) {
+      return res.status(409).json({ error: 'No complete clusters with room preferences are ready for allocation.' });
+    }
+    if (workflowClusters.some(cluster => cluster.status === 'FORMED' && !cluster.preferences?.length)) {
+      return res.status(409).json({ error: 'All formed cluster leaders must submit room preferences before the allocation engine can run.' });
+    }
     const result = AllocationEngine.runAllocationEngine();
     const changedCount = (result.allocatedCount || 0) + (result.unallocatedCount || 0);
     if (changedCount > 0) {
-      notifyStudents(`Allotment has advanced to Phase 6. ${result.allocatedCount || 0} cluster(s) were allocated and ${result.unallocatedCount || 0} require review. Check your student dashboard for your status.`);
+      const nextPhase = result.activePhase || 6;
+      const statusMessage = result.unallocatedCount > 0
+        ? `Allotment advanced to Phase 6. ${result.allocatedCount || 0} cluster(s) were allocated and ${result.unallocatedCount || 0} require caretaker review.`
+        : `All clusters were allocated successfully. The cycle advanced automatically to Phase ${nextPhase} for payment.`;
+      notifyStudents(statusMessage, 'Allocation processed');
     }
-    res.json(result);
+    res.json({
+      ...result,
+      message: result.unallocatedCount > 0
+        ? 'Allocation processing completed. Phase 6 is open until all unallocated clusters receive manual assignments.'
+        : 'Allocation processing completed. All clusters were assigned and Phase 7 payment is now open.'
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
 // 7. Caretaker Manual Assignment for Unallocated Cluster (Section 30)
-router.post('/manual-assign', (req, res) => {
+router.post('/manual-assign', authenticate, requireRole('admin', 'caretaker'), (req, res) => {
   const { clusterId, roomPairId } = req.body;
+  const cluster = db.findById('clusters', clusterId);
+  const roomPair = db.findById('roomPairs', roomPairId);
+  if (!cluster || !roomPair) return res.status(404).json({ error: 'Cluster or room pair not found' });
+  if (req.auth.role === 'caretaker' && roomPair.hostelName?.toLowerCase() !== req.auth.hostelName?.toLowerCase()) {
+    return res.status(403).json({ error: 'Caretakers can assign rooms only in their own hostel' });
+  }
   try {
     const result = AllocationEngine.manualAssignRoomPair(clusterId, roomPairId);
     notifyStudents(`Your cluster has been assigned room pair ${result.roomPair.pairNumber} in ${result.roomPair.hostelName}. Check your student dashboard for details.`, 'Room allocation updated', result.cluster.memberIds);
-    res.json(result);
+    res.json({
+      ...result,
+      message: result.activePhase === 7
+        ? 'Room pair assigned. All allocation issues are resolved, so Phase 7 payment is now open.'
+        : 'Room pair assigned. Phase 6 remains open while other clusters require manual assignment.'
+    });
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
 });
 
 // 8. Student / Cluster Fee Payment (Phase 7) & Live Confirmation (Phase 8)
-router.post('/pay-fees', (req, res) => {
-  const { clusterId, studentId, amount, method } = req.body;
+router.post('/pay-fees', authenticate, requireRole('student'), (req, res) => {
+  const { clusterId, amount, method } = req.body;
+  const activeSemester = db.getActiveSemester();
+  if (!activeSemester || activeSemester.allotmentStatus !== 'ACTIVE' || Number(activeSemester.activePhase) !== 7) {
+    return res.status(409).json({ error: 'Fee payment is only available during Phase 7 after room allocation is complete.' });
+  }
   try {
-    const result = AllocationEngine.processPayment(clusterId, studentId, amount, method);
-    res.json(result);
+    const result = AllocationEngine.processPayment(clusterId, req.auth.id, amount, method);
+    const semester = db.getActiveSemester();
+    res.json({
+      ...result,
+      semester,
+      message: result.pendingPayment
+        ? result.message
+        : result.activePhase === 8
+          ? 'Payment confirmed. All students in the cluster and all other allocated clusters have paid, so the allocation cycle advanced to Phase 8.'
+          : 'Payment confirmed for your cluster. Phase 7 remains open while other allocated clusters complete payment.'
+    });
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
 });
 
 // 9. Get Specific Cluster Details
-router.get('/cluster/:id', (req, res) => {
+router.get('/cluster/:id', authenticate, (req, res) => {
   const cluster = db.findById('clusters', req.params.id);
-  if (!cluster) return res.status(404).json({ error: 'Cluster not found' });
+  const accessible = cluster && (req.auth.role !== 'student' || cluster.memberIds?.includes(req.auth.id) || cluster.pendingMembers?.some(member => member.studentId === req.auth.id));
+  if (!accessible) return res.status(404).json({ error: 'Cluster not found' });
 
   const users = db.getCollection('users');
   const memberIds = cluster.status === 'PENDING_APPROVAL' || cluster.status === 'NEEDS_REPLACEMENT'
@@ -401,7 +612,7 @@ router.get('/cluster/:id', (req, res) => {
 });
 
 // 10. Get Hostel Room Pairs for Visual Map
-router.get('/hostel-map/:hostelName', (req, res) => {
+router.get('/hostel-map/:hostelName', authenticate, (req, res) => {
   const hostelName = req.params.hostelName;
   const roomPairs = db.find('roomPairs', rp => rp.hostelName.toLowerCase() === hostelName.toLowerCase());
   
@@ -421,7 +632,7 @@ router.get('/hostel-map/:hostelName', (req, res) => {
 });
 
 // 11. Advance/Set Allocation Phase Manually (for Admin/Caretaker Testing)
-router.post('/set-phase', (req, res) => {
+router.post('/set-phase', authenticate, requireRole('admin'), (req, res) => {
   const { phase } = req.body;
   const phaseNum = Number(phase);
   if (!Number.isInteger(phaseNum) || phaseNum < 1 || phaseNum > 8) {
@@ -437,7 +648,7 @@ router.post('/set-phase', (req, res) => {
 });
 
 // 12. Caretaker / Admin: Start Allotment Phase
-router.post('/start-phase', (req, res) => {
+router.post('/start-phase', authenticate, requireRole('admin'), (req, res) => {
   const { phase } = req.body;
   const targetPhase = phase ? Number(phase) : 1;
   if (!Number.isInteger(targetPhase) || targetPhase < 1 || targetPhase > 8) {
@@ -456,7 +667,7 @@ router.post('/start-phase', (req, res) => {
 });
 
 // 13. Caretaker / Admin: End Allotment Phase
-router.post('/end-phase', (req, res) => {
+router.post('/end-phase', authenticate, requireRole('admin'), (req, res) => {
   const previous = db.getActiveSemester();
   const changed = previous?.allotmentStatus !== 'ENDED';
   const updated = db.endAllotmentPhase();
@@ -470,7 +681,7 @@ router.post('/end-phase', (req, res) => {
 });
 
 // 14. Caretaker / Admin: Reset Allotment Phase
-router.post('/reset-phase', (req, res) => {
+router.post('/reset-phase', authenticate, requireRole('admin'), (req, res) => {
   const previous = db.getActiveSemester();
   const changed = previous?.allotmentStatus !== 'NOT_STARTED' || previous?.activePhase !== 1;
   const updated = db.resetAllotmentPhase();
@@ -483,9 +694,10 @@ router.post('/reset-phase', (req, res) => {
 });
 
 // 15. Student Leader: Dissolve Cluster (Phase 1 or Phase 2)
-router.post('/dissolve-cluster', (req, res) => {
-  const { clusterId, studentId } = req.body;
-  if (!clusterId || !studentId) {
+router.post('/dissolve-cluster', authenticate, requireRole('student'), (req, res) => {
+  const { clusterId } = req.body;
+  const studentId = req.auth.id;
+  if (!clusterId) {
     return res.status(400).json({ error: 'Missing clusterId or studentId' });
   }
 

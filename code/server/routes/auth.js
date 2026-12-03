@@ -1,86 +1,27 @@
 import express from 'express';
+import bcrypt from 'bcryptjs';
 import { db } from '../data/db.js';
+import { authenticate, requireRole, clearSession, issueSession, sanitizeUser } from '../middleware/auth.js';
 import { parseRollNumber } from '../utils/rollParser.js';
+import { notifyStudents } from '../utils/notifications.js';
 
 const router = express.Router();
 
-// Mock email verification code store
-const verificationCodes = new Map();
-
-// Helper to check official Thapar institutional domain
+// Public registration metadata. Student hostel choices are filtered again by the API on submission.
 function isOfficialEmail(email) {
   if (!email || !email.includes('@')) return false;
   const domain = email.split('@')[1].trim().toLowerCase();
-  // Valid Thapar official domains
   return domain === 'thapar.edu' || domain.endsWith('.thapar.edu') || domain === 'thapar.ac.in';
 }
 
-// 1. Send verification code for registration
-router.post('/send-verification', (req, res) => {
-  const { email, role } = req.body;
-  if (!email) {
-    return res.status(400).json({ error: 'Email address is required' });
-  }
-
-  const cleanEmail = email.trim().toLowerCase();
-
-  // Student registration requires official @thapar.edu email
-  if (role === 'student' && !isOfficialEmail(cleanEmail)) {
-    return res.status(400).json({ 
-      error: 'Students must register using an official institutional email address ending with @thapar.edu' 
-    });
-  }
-
-  // Check if account already exists
-  const existing = db.findOne('users', u => u.email.toLowerCase() === cleanEmail && (!role || u.role === role));
-  if (existing) {
-    return res.status(400).json({ error: `An account with ${cleanEmail} already exists. Please log in instead.` });
-  }
-
-  // Generate 6-digit code
-  const code = Math.floor(100000 + Math.random() * 900000).toString();
-  verificationCodes.set(cleanEmail, {
-    code,
-    role,
-    expiresAt: Date.now() + 15 * 60 * 1000 // 15 minutes
-  });
-
-  // Return code in response for seamless UI display & testing
-  res.json({
-    success: true,
-    message: `Verification code successfully generated for ${cleanEmail}`,
-    verificationCode: code
-  });
+router.get('/hostels', (req, res) => {
+  const hostels = db.getCollection('hostels')
+    .filter(hostel => hostel.status !== 'INACTIVE')
+    .map(({ id, name, alias, gender, eligibleYears }) => ({ id, name, alias, gender, eligibleYears }));
+  res.json({ hostels });
 });
 
-// 2. Verify code
-router.post('/verify-code', (req, res) => {
-  const { email, code } = req.body;
-  if (!email || !code) {
-    return res.status(400).json({ error: 'Email and verification code are required' });
-  }
-
-  const cleanEmail = email.trim().toLowerCase();
-  const entry = verificationCodes.get(cleanEmail);
-
-  if (!entry || entry.code !== code.trim()) {
-    return res.status(400).json({ error: 'Invalid verification code. Please check and try again.' });
-  }
-
-  if (Date.now() > entry.expiresAt) {
-    verificationCodes.delete(cleanEmail);
-    return res.status(400).json({ error: 'Verification code has expired. Please request a new one.' });
-  }
-
-  // Code verified! Keep record verified for completion
-  entry.verified = true;
-  res.json({ 
-    success: true, 
-    message: 'Official email successfully verified! Proceed to profile completion.' 
-  });
-});
-
-// 3. Lookup student by Roll Number (for Parent Registration & Live Confirmation)
+// Lookup student by Roll Number (for Parent Registration & Live Confirmation)
 router.get('/lookup-student/:rollNumber', (req, res) => {
   const rollNumber = req.params.rollNumber?.trim();
   if (!rollNumber) {
@@ -120,7 +61,7 @@ router.get('/lookup-student/:rollNumber', (req, res) => {
 });
 
 // 4. Register user
-router.post('/register', (req, res) => {
+router.post('/register', async (req, res) => {
   const {
     role,
     email,
@@ -137,12 +78,20 @@ router.post('/register', (req, res) => {
     parentPhone,
     phone,
     address,
-    studentRollNumber // for parent
+    studentRollNumber, // for parent
+    password
   } = req.body;
 
-  if (!role || !email || !fullName) {
-    return res.status(400).json({ error: 'Role, Full Name, and Email are required' });
+  if (!role || !email || !fullName || !password) {
+    return res.status(400).json({ error: 'Role, Full Name, Email, and Password are required' });
   }
+  if (typeof password !== 'string' || password.length < 8) {
+    return res.status(400).json({ error: 'Password must contain at least 8 characters' });
+  }
+  if (!['student', 'parent', 'caretaker', 'mess_manager', 'laundry_staff'].includes(role)) {
+    return res.status(403).json({ error: 'This role cannot be registered through the public form' });
+  }
+  const passwordHash = await bcrypt.hash(password, 12);
 
   const cleanEmail = email.trim().toLowerCase();
 
@@ -153,16 +102,24 @@ router.post('/register', (req, res) => {
 
   if (role === 'student') {
     if (!isOfficialEmail(cleanEmail)) {
-      return res.status(400).json({ error: 'Students must use an official @thapar.edu email address' });
+      return res.status(400).json({ error: 'Students must use a Thapar email address ending with @thapar.edu' });
     }
 
     if (!rollNumber || !gender || !currentHostel) {
       return res.status(400).json({ error: 'Please provide all required profile fields (Roll Number, Gender, Current Hostel)' });
     }
 
+    const selectedHostel = db.findOne('hostels', hostel => hostel.name === currentHostel || hostel.alias === currentHostel);
+    if (selectedHostel && selectedHostel.gender && selectedHostel.gender.toLowerCase() !== gender.toLowerCase()) {
+      return res.status(400).json({ error: 'The selected hostel is not available for the chosen gender.' });
+    }
+
     const cleanRoll = rollNumber.trim().toUpperCase();
     const rollInfo = parseRollNumber(cleanRoll);
     const resolvedAcademicYear = academicYear ? Number(academicYear) : rollInfo.academicYear;
+    if (selectedHostel?.eligibleYears?.length && !selectedHostel.eligibleYears.map(Number).includes(resolvedAcademicYear)) {
+      return res.status(400).json({ error: `The selected hostel is not available for Year ${resolvedAcademicYear}.` });
+    }
 
     // Check if roll number already exists
     const existingRoll = db.findOne('users', u => u.role === 'student' && u.rollNumber?.toUpperCase() === cleanRoll);
@@ -175,6 +132,7 @@ router.post('/register', (req, res) => {
     const newUser = db.insert('users', {
       role: 'student',
       fullName: fullName.trim(),
+      passwordHash,
       rollNumber: cleanRoll,
       email: cleanEmail,
       academicYear: resolvedAcademicYear,
@@ -196,10 +154,25 @@ router.post('/register', (req, res) => {
       allocationStatus: resolvedAcademicYear === 1 ? 'FIRST_YEAR_ASSIGNED' : 'PRE_ALLOCATION'
     });
 
+    const pendingRoommateRequests = db.find('roommateInvitations', invitation =>
+      invitation.toRollNumber === cleanRoll && invitation.status === 'PENDING'
+    );
+    if (pendingRoommateRequests.length > 0) {
+      notifyStudents(
+        `You have ${pendingRoommateRequests.length} pending roommate request${pendingRoommateRequests.length === 1 ? '' : 's'}. Open Room Allocation to approve or decline.`,
+        'Roommate request received',
+        [newUser.id]
+      );
+    }
+
+    issueSession(res, newUser);
     return res.json({ 
       success: true, 
-      user: newUser,
-      message: 'Student account created and profile completed successfully!'
+      user: sanitizeUser(newUser),
+      pendingRoommateRequests: pendingRoommateRequests.length,
+      message: pendingRoommateRequests.length > 0
+        ? 'Student account created. You have a pending roommate request in Room Allocation.'
+        : 'Student account created and profile completed successfully!'
     });
   }
 
@@ -219,6 +192,7 @@ router.post('/register', (req, res) => {
     const newParent = db.insert('users', {
       role: 'parent',
       fullName: fullName.trim(),
+      passwordHash,
       email: cleanEmail,
       phone: parentPhone || phone || '',
       studentRollNumber: student.rollNumber,
@@ -233,10 +207,11 @@ router.post('/register', (req, res) => {
       db.save();
     }
 
+    issueSession(res, newParent);
     return res.json({ 
       success: true, 
-      user: newParent, 
-      linkedStudent: student,
+      user: sanitizeUser(newParent),
+      linkedStudent: sanitizeUser(student),
       message: `Parent registered and linked to ${student.fullName} (${student.rollNumber})!`
     });
   }
@@ -251,6 +226,7 @@ router.post('/register', (req, res) => {
     const newCaretaker = db.insert('users', {
       role: 'caretaker',
       fullName: fullName.trim(),
+      passwordHash,
       email: cleanEmail,
       phone: phone?.trim() || '',
       verified: true,
@@ -263,9 +239,10 @@ router.post('/register', (req, res) => {
       db.save();
     }
 
+    issueSession(res, newCaretaker);
     return res.json({ 
       success: true, 
-      user: newCaretaker,
+      user: sanitizeUser(newCaretaker),
       message: `Caretaker ${newCaretaker.fullName} registered for ${hostel ? hostel.name : hostelName}!`
     });
   }
@@ -285,6 +262,7 @@ router.post('/register', (req, res) => {
     const newMessManager = db.insert('users', {
       role: 'mess_manager',
       fullName: fullName.trim(),
+      passwordHash,
       email: cleanEmail,
       phone: phone?.trim() || '',
       verified: true,
@@ -293,9 +271,10 @@ router.post('/register', (req, res) => {
       messName: `${hostel.name} Mess`
     });
 
+    issueSession(res, newMessManager);
     return res.json({
       success: true,
-      user: newMessManager,
+      user: sanitizeUser(newMessManager),
       message: `Mess Manager ${newMessManager.fullName} registered for ${newMessManager.messName}!`
     });
   }
@@ -304,6 +283,7 @@ router.post('/register', (req, res) => {
   const newUser = db.insert('users', {
     role,
     fullName: fullName.trim(),
+    passwordHash,
     email: cleanEmail,
     phone: phone || '',
     verified: true,
@@ -311,28 +291,66 @@ router.post('/register', (req, res) => {
     hostelName: req.body.hostelName || null
   });
 
-  res.json({ success: true, user: newUser });
+  issueSession(res, newUser);
+  res.json({ success: true, user: sanitizeUser(newUser) });
 });
 
-// 5. Login
-router.post('/login', (req, res) => {
-  const { email, role } = req.body;
-  if (!email) {
-    return res.status(400).json({ error: 'Email address is required' });
+// 5. Link an existing signed-in parent to a student account.
+router.post('/link-student', authenticate, requireRole('parent'), (req, res) => {
+  const cleanRoll = req.body.studentRollNumber?.trim().toUpperCase();
+  if (!cleanRoll) return res.status(400).json({ error: 'Student roll number is required' });
+
+  const student = db.findOne('users', user => user.role === 'student' && user.rollNumber?.toUpperCase() === cleanRoll);
+  if (!student) return res.status(404).json({ error: `Student with roll number ${cleanRoll} was not found` });
+
+  const parent = req.auth;
+  parent.studentRollNumber = student.rollNumber;
+  parent.studentName = student.fullName;
+  if (!student.parentEmail) {
+    student.parentEmail = parent.email;
+    student.parentName = parent.fullName;
+  }
+  db.save();
+  res.json({ success: true, user: sanitizeUser(parent), linkedStudent: sanitizeUser(student) });
+});
+
+// 6. Update the signed-in student's editable contact fields.
+router.patch('/profile', authenticate, requireRole('student'), (req, res) => {
+  const { phone, address } = req.body;
+  if (phone !== undefined && (typeof phone !== 'string' || phone.length > 30)) {
+    return res.status(400).json({ error: 'Phone number must be a text value up to 30 characters' });
+  }
+  if (address !== undefined && (typeof address !== 'string' || address.length > 500)) {
+    return res.status(400).json({ error: 'Address must be a text value up to 500 characters' });
+  }
+  const user = db.update('users', req.auth.id, {
+    ...(phone !== undefined ? { phone: phone.trim() } : {}),
+    ...(address !== undefined ? { address: address.trim() } : {})
+  });
+  res.json({ success: true, user: sanitizeUser(user) });
+});
+
+// 7. Login
+router.post('/login', async (req, res) => {
+  const { identifier, email, role, password } = req.body;
+  const loginIdentifier = String(identifier ?? email ?? '').trim();
+  if (!loginIdentifier || !password) {
+    return res.status(400).json({ error: `${role === 'student' ? 'Roll number' : 'Email address'} and password are required` });
   }
 
-  const cleanEmail = email.trim().toLowerCase();
+  const normalizedIdentifier = loginIdentifier.toLowerCase();
+  const user = db.findOne('users', u => {
+    const matchesIdentifier = role === 'student'
+      ? u.rollNumber?.toLowerCase() === normalizedIdentifier
+      : u.email?.toLowerCase() === normalizedIdentifier;
+    return matchesIdentifier && (!role || u.role === role);
+  });
 
-  const user = db.findOne('users', u => 
-    u.email.toLowerCase() === cleanEmail && 
-    (!role || u.role === role)
-  );
-
-  if (!user) {
-    return res.status(404).json({ 
-      error: `No account found with email "${cleanEmail}"${role ? ' and role ' + role : ''}. Please register first.` 
-    });
+  if (!user || !user.passwordHash || !(await bcrypt.compare(password, user.passwordHash))) {
+    return res.status(401).json({ error: `Invalid ${role === 'student' ? 'roll number' : 'email'}, role, or password` });
   }
+
+  issueSession(res, user);
 
   // For parent, also fetch linked student info
   let linkedStudent = null;
@@ -342,21 +360,46 @@ router.post('/login', (req, res) => {
 
   res.json({
     success: true,
-    user,
-    linkedStudent
+    user: sanitizeUser(user),
+    linkedStudent: sanitizeUser(linkedStudent)
   });
+});
+
+router.post('/logout', (req, res) => {
+  clearSession(res);
+  res.json({ success: true });
+});
+
+router.get('/me', authenticate, (req, res) => {
+  res.json({ user: sanitizeUser(req.auth) });
+});
+
+router.get('/linked-student', authenticate, (req, res) => {
+  if (req.auth.role !== 'parent') return res.status(403).json({ error: 'Only parents can view a linked student' });
+  const student = db.findOne('users', user => user.role === 'student' && user.rollNumber === req.auth.studentRollNumber);
+  if (!student) return res.status(404).json({ error: 'Linked student not found' });
+  res.json({ student: sanitizeUser(student) });
+});
+
+// Development-only account switcher. It is unavailable in a production deployment.
+router.post('/demo-login', (req, res) => {
+  if (process.env.NODE_ENV === 'production') return res.status(404).end();
+  const user = db.findById('users', req.body.userId);
+  if (!user) return res.status(404).json({ error: 'Demo account not found' });
+  issueSession(res, user);
+  res.json({ user: sanitizeUser(user) });
 });
 
 // 6. Get all users grouped by role for the Demo Switcher
 router.get('/demo-users', (req, res) => {
   const users = db.getCollection('users');
   res.json({
-    students: users.filter(u => u.role === 'student'),
-    parents: users.filter(u => u.role === 'parent'),
-    caretakers: users.filter(u => u.role === 'caretaker'),
-    messManagers: users.filter(u => u.role === 'mess_manager'),
-    laundryStaff: users.filter(u => u.role === 'laundry_staff'),
-    admins: users.filter(u => u.role === 'admin')
+    students: users.filter(u => u.role === 'student').map(sanitizeUser),
+    parents: users.filter(u => u.role === 'parent').map(sanitizeUser),
+    caretakers: users.filter(u => u.role === 'caretaker').map(sanitizeUser),
+    messManagers: users.filter(u => u.role === 'mess_manager').map(sanitizeUser),
+    laundryStaff: users.filter(u => u.role === 'laundry_staff').map(sanitizeUser),
+    admins: users.filter(u => u.role === 'admin').map(sanitizeUser)
   });
 });
 
