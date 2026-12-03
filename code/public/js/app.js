@@ -50,27 +50,38 @@ class SharpApp {
     }
     document.body.className = savedTheme;
 
-    const btnToggle = document.getElementById('btn-toggle-theme');
+    const themeButtons = [
+      document.getElementById('btn-toggle-theme'),
+      document.getElementById('btn-header-theme-toggle')
+    ].filter(Boolean);
     const syncThemeToggle = (theme) => {
-      if (!btnToggle) return;
       const isDark = theme === 'theme-dark';
-      btnToggle.innerHTML = isDark
-        ? '<i class="fa-solid fa-sun"></i> Switch to Light Theme'
-        : '<i class="fa-solid fa-moon"></i> Switch to Dark Theme';
-      btnToggle.title = isDark ? 'Switch to Light Theme' : 'Switch to Dark Theme';
+      themeButtons.forEach((button) => {
+        button.innerHTML = isDark
+          ? '<i class="fa-solid fa-sun"></i> Light Mode'
+          : '<i class="fa-solid fa-moon"></i> Dark Mode';
+        button.title = isDark ? 'Switch to light theme' : 'Switch to dark theme';
+      });
     };
 
-    if (btnToggle) {
-      syncThemeToggle(savedTheme);
-      btnToggle.addEventListener('click', () => {
+    syncThemeToggle(savedTheme);
+    themeButtons.forEach((button) => {
+      button.addEventListener('click', () => {
         const isDark = document.body.classList.contains('theme-dark');
         const nextTheme = isDark ? 'theme-light' : 'theme-dark';
         document.body.className = nextTheme;
         localStorage.setItem('sharp-theme', nextTheme);
         localStorage.setItem('sharp-theme-user-set', 'true');
         syncThemeToggle(nextTheme);
+        const homeButton = document.getElementById('btn-home-theme-toggle');
+        if (homeButton) {
+          homeButton.innerHTML = nextTheme === 'theme-dark'
+            ? '<i class="fa-solid fa-sun"></i> Light Mode'
+            : '<i class="fa-solid fa-moon"></i> Dark Mode';
+          homeButton.title = nextTheme === 'theme-dark' ? 'Switch to light theme' : 'Switch to dark theme';
+        }
       });
-    }
+    });
   }
 
   async fetchDemoUsers() {
@@ -246,16 +257,15 @@ class SharpApp {
       <div class="home-container">
         <!-- Hero Section -->
         <div class="home-hero">
+
           <div class="hero-institute-tag">
-            <i class="fa-solid fa-right-to-bracket"></i> SHARP Login Dashboard
+            <i class="fa-solid fa-right-to-bracket"></i> SHARP Portal
           </div>
           <h1 class="hero-title">
             Sign in to your <br>
             <span class="hero-gradient-text">Hostel Portal</span>
           </h1>
-          <p class="hero-desc">
-            Choose a role to sign in or create an account.
-          </p>
+
           <div class="hero-actions">
             <button class="hero-btn-primary" id="btn-hero-login">
               <i class="fa-solid fa-arrow-right-to-bracket"></i> Sign In
@@ -263,6 +273,7 @@ class SharpApp {
             <button class="hero-btn-secondary" id="btn-hero-register">
               <i class="fa-solid fa-user-plus"></i> Register New User
             </button>
+
           </div>
         </div>
 
@@ -271,35 +282,35 @@ class SharpApp {
           <div class="stat-ribbon-item">
             <div class="stat-ribbon-icon"><i class="fa-solid fa-building"></i></div>
             <div class="stat-ribbon-text">
-              <span class="stat-ribbon-val">11</span>
+              <span class="stat-ribbon-val" data-target="11">0</span>
               <span class="stat-ribbon-lbl">Campus Hostels</span>
             </div>
           </div>
           <div class="stat-ribbon-item">
             <div class="stat-ribbon-icon"><i class="fa-solid fa-layer-group"></i></div>
             <div class="stat-ribbon-text">
-              <span class="stat-ribbon-val">8</span>
+              <span class="stat-ribbon-val" data-target="8">0</span>
               <span class="stat-ribbon-lbl">Floors per Hostel</span>
             </div>
           </div>
           <div class="stat-ribbon-item">
             <div class="stat-ribbon-icon"><i class="fa-solid fa-door-open"></i></div>
             <div class="stat-ribbon-text">
-              <span class="stat-ribbon-val">50</span>
+              <span class="stat-ribbon-val" data-target="50">0</span>
               <span class="stat-ribbon-lbl">Rooms per Floor</span>
             </div>
           </div>
           <div class="stat-ribbon-item">
             <div class="stat-ribbon-icon"><i class="fa-solid fa-cubes"></i></div>
             <div class="stat-ribbon-text">
-              <span class="stat-ribbon-val">2,200</span>
+              <span class="stat-ribbon-val" data-target="2200">0</span>
               <span class="stat-ribbon-lbl">Room Suites (4,400 Rms)</span>
             </div>
           </div>
           <div class="stat-ribbon-item">
             <div class="stat-ribbon-icon"><i class="fa-solid fa-users"></i></div>
             <div class="stat-ribbon-text">
-              <span class="stat-ribbon-val">8,800</span>
+              <span class="stat-ribbon-val" data-target="8800">0</span>
               <span class="stat-ribbon-lbl">Total Bed Capacity</span>
             </div>
           </div>
@@ -417,6 +428,8 @@ class SharpApp {
     // Attach Home Page Listeners
     document.getElementById('btn-hero-register')?.addEventListener('click', () => this.openRegisterModal('student'));
     document.getElementById('btn-hero-login')?.addEventListener('click', () => this.openLoginModal('student'));
+
+
     
     document.getElementById('btn-card-reg-student')?.addEventListener('click', () => this.openRegisterModal('student'));
     document.getElementById('btn-card-login-student')?.addEventListener('click', () => this.openLoginModal('student'));
@@ -428,6 +441,51 @@ class SharpApp {
     document.getElementById('btn-card-login-caretaker')?.addEventListener('click', () => this.openLoginModal('caretaker'));
 
     document.getElementById('btn-card-login-admin')?.addEventListener('click', () => this.openLoginModal('admin'));
+
+    // Lightweight landing-page motion: counters, cursor spotlight, and card depth.
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const hero = mount.querySelector('.home-hero');
+    if (hero && !reduceMotion) {
+      hero.addEventListener('pointermove', (event) => {
+        const rect = hero.getBoundingClientRect();
+        hero.style.setProperty('--hero-x', `${((event.clientX - rect.left) / rect.width) * 100}%`);
+        hero.style.setProperty('--hero-y', `${((event.clientY - rect.top) / rect.height) * 100}%`);
+      });
+      hero.addEventListener('pointerleave', () => {
+        hero.style.setProperty('--hero-x', '50%');
+        hero.style.setProperty('--hero-y', '50%');
+      });
+    }
+
+    mount.querySelectorAll('.home-portal-card').forEach((card) => {
+      if (reduceMotion) return;
+      card.addEventListener('pointermove', (event) => {
+        const rect = card.getBoundingClientRect();
+        const rotateX = ((event.clientY - rect.top) / rect.height - 0.5) * -5;
+        const rotateY = ((event.clientX - rect.left) / rect.width - 0.5) * 5;
+        card.style.transform = `perspective(900px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) translateY(-5px)`;
+      });
+      card.addEventListener('pointerleave', () => {
+        card.style.transform = '';
+      });
+    });
+
+    mount.querySelectorAll('.stat-ribbon-val[data-target]').forEach((valueEl) => {
+      const target = Number(valueEl.dataset.target);
+      if (reduceMotion) {
+        valueEl.textContent = target.toLocaleString();
+        return;
+      }
+      const startedAt = performance.now();
+      const duration = 900;
+      const tick = (now) => {
+        const progress = Math.min((now - startedAt) / duration, 1);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        valueEl.textContent = Math.round(target * eased).toLocaleString();
+        if (progress < 1) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
   }
 
   switchUser(user) {
