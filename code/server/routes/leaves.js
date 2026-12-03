@@ -7,6 +7,18 @@ import { authenticate, requireRole } from '../middleware/auth.js';
 
 const router = express.Router();
 
+function normalizeHostel(name = '') {
+  return name.trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function hostelKey(name = '') {
+  return normalizeHostel(name).replace(/\s*\([^)]*\)\s*/g, '').trim();
+}
+
+function sameHostel(first, second) {
+  return Boolean(first && second) && (normalizeHostel(first) === normalizeHostel(second) || hostelKey(first) === hostelKey(second));
+}
+
 // 1. Submit Home Leave Request
 router.post('/home-leave', authenticate, requireRole('student'), (req, res) => {
   const { fromDate, toDate, reason } = req.body;
@@ -261,7 +273,7 @@ router.post('/passes/verify', authenticate, requireRole('admin', 'caretaker'), (
   if (!token) return res.status(400).json({ error: 'QR token is required' });
   const pass = db.findOne('passes', item => item.qrToken === token);
   if (!pass || pass.status !== 'ACTIVE') return res.status(404).json({ valid: false, error: 'Invalid or inactive pass' });
-  if (req.auth.role === 'caretaker' && pass.hostel?.toLowerCase() !== req.auth.hostelName?.toLowerCase()) return res.status(403).json({ valid: false, error: 'This pass is not for your hostel' });
+  if (req.auth.role === 'caretaker' && !sameHostel(pass.hostel, req.auth.hostelName)) return res.status(403).json({ valid: false, error: 'This pass is not for your hostel' });
   res.json({ valid: true, pass: { id: pass.id, passType: pass.passType, studentName: pass.studentName, studentRollNumber: pass.studentRollNumber, hostel: pass.hostel, roomNumber: pass.roomNumber, date: pass.date, startTime: pass.startTime, endTime: pass.endTime, purpose: pass.purpose, status: pass.status } });
 });
 
@@ -308,9 +320,9 @@ router.get('/parent/:rollNumber', authenticate, requireRole('parent'), (req, res
 // 8. Get Requests for Caretaker (by hostel)
 router.get('/caretaker/:hostelName', authenticate, requireRole('caretaker'), (req, res) => {
   const hostelName = req.params.hostelName;
-  if (hostelName.toLowerCase() !== req.auth.hostelName?.toLowerCase()) return res.status(403).json({ error: 'You cannot view another hostel\'s requests' });
-  const entries = db.find('localEntryRequests', e => e.hostelName.toLowerCase() === hostelName.toLowerCase());
-  const homeLeaves = db.find('leaveRequests', e => e.hostelName?.toLowerCase() === hostelName.toLowerCase());
+  if (!sameHostel(hostelName, req.auth.hostelName)) return res.status(403).json({ error: 'You cannot view another hostel\'s requests' });
+  const entries = db.find('localEntryRequests', e => sameHostel(e.hostelName, hostelName));
+  const homeLeaves = db.find('leaveRequests', e => sameHostel(e.hostelName, hostelName));
   res.json({ localEntries: entries, homeLeaves });
 });
 

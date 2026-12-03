@@ -308,11 +308,11 @@ router.get('/student/:studentId', authenticate, requireRole('student'), (req, re
 
 // 6. Get Complaints for Hostel Caretaker
 router.get('/hostel/:hostelName', authenticate, requireRole('caretaker'), (req, res) => {
-  const hostelName = normalizeHostel(req.params.hostelName);
+  const hostelName = req.params.hostelName;
   const caretakerId = req.auth.id;
-  if (hostelName !== normalizeHostel(req.auth.hostelName)) return res.status(403).json({ error: 'You cannot view another hostel\'s complaints' });
+  if (!sameHostel(hostelName, req.auth.hostelName)) return res.status(403).json({ error: 'You cannot view another hostel\'s complaints' });
   const complaints = db.find('complaints', complaint =>
-    normalizeHostel(complaint.hostelName) === hostelName &&
+    sameHostel(complaint.hostelName, hostelName) &&
     (!caretakerId || complaint.caretakerId === caretakerId)
   );
   res.json({ complaints });
