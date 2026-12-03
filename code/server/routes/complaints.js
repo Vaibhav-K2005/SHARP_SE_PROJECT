@@ -274,26 +274,15 @@ router.get('/laundry/staff/:staffId', authenticate, requireRole('laundry_staff')
   const staff = req.auth;
   if (!staff || staff.role !== 'laundry_staff') return res.status(404).json({ error: 'Laundry staff member not found' });
 
-  const laundryStaff = db.find('users', user => user.role === 'laundry_staff');
-  const laundryStaffCount = laundryStaff.length;
   const allLaundryIssues = db.find('complaints', complaint => complaint.type === 'LAUNDRY');
 
-  // This deployment uses one laundry desk. Assign all laundry issues to that
-  // desk so legacy hostel labels or stale assignment IDs cannot hide a report.
-  if (laundryStaffCount === 1) {
-    allLaundryIssues.forEach(complaint => { complaint.laundryStaffId = staff.id; });
-    if (allLaundryIssues.length > 0) db.save();
-    return res.json({ complaints: allLaundryIssues });
-  }
+  // SHARP currently operates one central laundry desk. Adopt the visible queue
+  // for the authenticated staff account so historical demo/test staff IDs or
+  // hostel-label changes cannot hide a submitted student issue.
+  allLaundryIssues.forEach(complaint => { complaint.laundryStaffId = staff.id; });
+  if (allLaundryIssues.length > 0) db.save();
 
-  // With multiple staff members, retain hostel-based assignment boundaries.
-  const unassigned = allLaundryIssues.filter(complaint =>
-    !complaint.laundryStaffId && (!staff.hostelName || sameHostel(staff.hostelName, complaint.hostelName))
-  );
-  unassigned.forEach(complaint => { complaint.laundryStaffId = staff.id; });
-  if (unassigned.length > 0) db.save();
-
-  res.json({ complaints: db.find('complaints', complaint => complaint.type === 'LAUNDRY' && complaint.laundryStaffId === staff.id) });
+  res.json({ complaints: allLaundryIssues });
 });
 
 router.post('/laundry/update-status', authenticate, requireRole('laundry_staff'), (req, res) => {
