@@ -25,7 +25,18 @@ class SharpApp {
 
     await this.refreshHeaderBadge();
 
-    // Always start on the login dashboard without preserving a portal session on refresh.
+    // Restore the authenticated server session after a page refresh.
+    try {
+      const sessionRes = await fetch('/api/auth/me');
+      if (sessionRes.ok) {
+        const sessionData = await sessionRes.json();
+        this.switchUser(sessionData.user);
+        return;
+      }
+    } catch (error) {
+      console.warn('Could not restore the current session:', error);
+    }
+
     localStorage.removeItem('sharp-currentUser');
     this.renderHomePage();
   }
