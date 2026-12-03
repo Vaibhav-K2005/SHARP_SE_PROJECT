@@ -4,12 +4,12 @@
       "id": "sem-2026-s1",
       "name": "2026–27 Semester 1",
       "status": "ACTIVE",
-      "allotmentStatus": "ACTIVE",
+      "allotmentStatus": "ENDED",
       "currentPhase": "Phase 1: Pre-Allocation",
       "phaseNumber": 1,
       "activePhase": 1,
-      "allocationStartDate": "2026-12-03T11:38:34.904Z",
-      "allocationEndDate": "2026-09-30",
+      "allocationStartDate": "2026-12-03T17:59:34.866Z",
+      "allocationEndDate": "2026-12-03T17:59:34.872Z",
       "academicYear": 2026
     }
   ],
@@ -111,7 +111,7 @@
       "totalFloors": 8,
       "roomsPerFloor": 50,
       "capacity": 800,
-      "occupied": 0,
+      "occupied": 620,
       "status": "ACTIVE",
       "caretakerId": null
     },
@@ -128,7 +128,7 @@
       "totalFloors": 8,
       "roomsPerFloor": 50,
       "capacity": 800,
-      "occupied": 0,
+      "occupied": 580,
       "status": "ACTIVE",
       "caretakerId": null
     },
@@ -146,7 +146,7 @@
       "totalFloors": 8,
       "roomsPerFloor": 50,
       "capacity": 800,
-      "occupied": 0,
+      "occupied": 690,
       "status": "ACTIVE",
       "caretakerId": null
     },
@@ -164,7 +164,7 @@
       "totalFloors": 8,
       "roomsPerFloor": 50,
       "capacity": 800,
-      "occupied": 0,
+      "occupied": 510,
       "status": "ACTIVE",
       "caretakerId": null
     },
@@ -182,7 +182,7 @@
       "totalFloors": 8,
       "roomsPerFloor": 50,
       "capacity": 800,
-      "occupied": 0,
+      "occupied": 540,
       "status": "ACTIVE",
       "caretakerId": null
     },
@@ -200,7 +200,7 @@
       "totalFloors": 8,
       "roomsPerFloor": 50,
       "capacity": 800,
-      "occupied": 0,
+      "occupied": 490,
       "status": "ACTIVE",
       "caretakerId": null
     },
@@ -218,7 +218,7 @@
       "totalFloors": 8,
       "roomsPerFloor": 50,
       "capacity": 800,
-      "occupied": 0,
+      "occupied": 590,
       "status": "ACTIVE",
       "caretakerId": null
     },
@@ -236,7 +236,7 @@
       "totalFloors": 8,
       "roomsPerFloor": 50,
       "capacity": 800,
-      "occupied": 0,
+      "occupied": 600,
       "status": "ACTIVE",
       "caretakerId": null
     },
@@ -254,7 +254,7 @@
       "totalFloors": 8,
       "roomsPerFloor": 50,
       "capacity": 800,
-      "occupied": 0,
+      "occupied": 560,
       "status": "ACTIVE",
       "caretakerId": null
     },
@@ -270,7 +270,7 @@
       "totalFloors": 8,
       "roomsPerFloor": 50,
       "capacity": 800,
-      "occupied": 0,
+      "occupied": 800,
       "status": "ACTIVE",
       "caretakerId": null
     },
@@ -286,22 +286,9 @@
       "totalFloors": 8,
       "roomsPerFloor": 50,
       "capacity": 800,
-      "occupied": 0,
+      "occupied": 800,
       "status": "ACTIVE",
       "caretakerId": null
-    },
-    {
-      "name": "A",
-      "gender": "Female",
-      "eligibleYears": [
-        1
-      ],
-      "totalFloors": 3,
-      "capacity": 120,
-      "occupied": 0,
-      "status": "ACTIVE",
-      "caretakerId": null,
-      "id": "hos-1796298290670-798"
     }
   ],
   "roomPairs": [
@@ -3706,9 +3693,38 @@
       "sharedWashroom": "Washroom W-203/204",
       "wing": "West Wing",
       "capacity": 4,
-      "status": "AVAILABLE",
-      "allocatedClusterId": null,
-      "occupants": []
+      "status": "ALLOCATED",
+      "allocatedClusterId": "cluster-35",
+      "occupants": [
+        {
+          "studentId": "student-e",
+          "studentName": "Karan Johar",
+          "rollNumber": "1024160035",
+          "roomNumber": "203",
+          "bed": "Bed A"
+        },
+        {
+          "studentId": "student-f",
+          "studentName": "Aman Mehta",
+          "rollNumber": "1024160036",
+          "roomNumber": "203",
+          "bed": "Bed B"
+        },
+        {
+          "studentId": "student-g",
+          "studentName": "Ravi Malhotra",
+          "rollNumber": "1024160037",
+          "roomNumber": "204",
+          "bed": "Bed A"
+        },
+        {
+          "studentId": "student-h",
+          "studentName": "Nikhil Sethi",
+          "rollNumber": "1024160038",
+          "roomNumber": "204",
+          "bed": "Bed B"
+        }
+      ]
     },
     {
       "id": "rp-hostel-m-f2-p3",
@@ -3766,9 +3782,38 @@
       "sharedWashroom": "Washroom W-211/212",
       "wing": "West Wing",
       "capacity": 4,
-      "status": "AVAILABLE",
-      "allocatedClusterId": null,
-      "occupants": []
+      "status": "ALLOCATED",
+      "allocatedClusterId": "cluster-21",
+      "occupants": [
+        {
+          "studentId": "student-a",
+          "studentName": "Vaibhav Kansal",
+          "rollNumber": "1024160097",
+          "roomNumber": "211",
+          "bed": "Bed A"
+        },
+        {
+          "studentId": "student-b",
+          "studentName": "Ayush Kamboj",
+          "rollNumber": "1024160118",
+          "roomNumber": "211",
+          "bed": "Bed B"
+        },
+        {
+          "studentId": "student-c",
+          "studentName": "Ali Ekram",
+          "rollNumber": "1024160138",
+          "roomNumber": "212",
+          "bed": "Bed A"
+        },
+        {
+          "studentId": "student-d",
+          "studentName": "Rohan Gupta",
+          "rollNumber": "1024160099",
+          "roomNumber": "212",
+          "bed": "Bed B"
+        }
+      ]
     },
     {
       "id": "rp-hostel-m-f2-p7",
@@ -33313,8 +33358,7 @@
       "fullName": "Dean Hostel Board",
       "email": "admin@thapar.edu",
       "verified": true,
-      "department": "Hostel Management Board",
-      "passwordHash": "$2b$12$F4chtdjuUPqWONsx5lUxpux6f3dNeNAzmt2PoLFjB9Y6z.CDJfEZ2"
+      "department": "Hostel Management Board"
     },
     {
       "id": "caretaker-m",
@@ -33324,8 +33368,7 @@
       "verified": true,
       "hostelId": "hostel-m",
       "hostelName": "Hostel M (Anantam Hall)",
-      "phone": "+91 98765 43210",
-      "passwordHash": "$2b$12$F4chtdjuUPqWONsx5lUxpux6f3dNeNAzmt2PoLFjB9Y6z.CDJfEZ2"
+      "phone": "+91 98765 43210"
     },
     {
       "id": "mess-manager-o",
@@ -33334,285 +33377,522 @@
       "email": "mess.manager@thapar.edu",
       "verified": true,
       "hostelName": "Hostel O",
-      "messName": "Hostel O Mess",
-      "passwordHash": "$2b$12$F4chtdjuUPqWONsx5lUxpux6f3dNeNAzmt2PoLFjB9Y6z.CDJfEZ2"
+      "messName": "Hostel O Mess"
     },
     {
-      "id": "laundry-staff-o",
-      "role": "laundry_staff",
-      "fullName": "Laundry Desk Demo",
-      "email": "laundry@thapar.edu",
-      "verified": true,
-      "hostelName": "Hostel O",
-      "passwordHash": "$2b$12$F4chtdjuUPqWONsx5lUxpux6f3dNeNAzmt2PoLFjB9Y6z.CDJfEZ2"
-    },
-    {
+      "id": "student-a",
       "role": "student",
-      "fullName": "vaibhav kansal",
-      "passwordHash": "$2b$12$Lj73FgZ2ijGr6KilLhoNT.a2PWOQsdSNnjBTW4MvJ7vVq1h4iTSHS",
+      "fullName": "Vaibhav Kansal",
       "rollNumber": "1024160097",
-      "email": "vkansal_be24@thapar.edu",
+      "email": "vaibhav@thapar.edu",
       "academicYear": 3,
-      "admissionYear": 2024,
-      "course": "B.Tech Computer Science",
+      "course": "B.Tech Computer Engineering",
+      "gender": "Male",
+      "cgpa": 9.2,
+      "cgpaVerified": true,
+      "currentHostel": "Hostel M (Anantam Hall)",
+      "currentRoom": "211",
+      "currentRoommates": [
+        "Ayush Kamboj",
+        "Ali Ekram",
+        "Rohan Gupta"
+      ],
+      "parentEmail": "parent.vaibhav@example.com",
+      "phone": "+91 98111 22334",
+      "address": "House 45, Model Town, Patiala",
+      "verified": true,
+      "clusterId": "cluster-21",
+      "allocationStatus": "CONFIRMED"
+    },
+    {
+      "id": "student-b",
+      "role": "student",
+      "fullName": "Ayush Kamboj",
+      "rollNumber": "1024160118",
+      "email": "ayush@thapar.edu",
+      "academicYear": 3,
+      "course": "B.Tech Computer Engineering",
+      "gender": "Male",
+      "cgpa": 8.4,
+      "cgpaVerified": true,
+      "currentHostel": "Hostel M (Anantam Hall)",
+      "currentRoom": "211",
+      "currentRoommates": [
+        "Vaibhav Kansal",
+        "Ali Ekram",
+        "Rohan Gupta"
+      ],
+      "parentEmail": "parent.ayush@example.com",
+      "phone": "+91 98222 33445",
+      "address": "78 Civil Lines, Yamunanagar",
+      "verified": true,
+      "clusterId": "cluster-21",
+      "allocationStatus": "CONFIRMED"
+    },
+    {
+      "id": "student-c",
+      "role": "student",
+      "fullName": "Ali Ekram",
+      "rollNumber": "1024160138",
+      "email": "ali@thapar.edu",
+      "academicYear": 3,
+      "course": "B.Tech Computer Engineering",
+      "gender": "Male",
+      "cgpa": 8,
+      "cgpaVerified": true,
+      "currentHostel": "Hostel M (Anantam Hall)",
+      "currentRoom": "212",
+      "currentRoommates": [
+        "Vaibhav Kansal",
+        "Ayush Kamboj",
+        "Rohan Gupta"
+      ],
+      "parentEmail": "parent.ali@example.com",
+      "phone": "+91 98333 44556",
+      "address": "12 Sector 14, Chandigarh",
+      "verified": true,
+      "clusterId": "cluster-21",
+      "allocationStatus": "CONFIRMED"
+    },
+    {
+      "id": "student-d",
+      "role": "student",
+      "fullName": "Rohan Gupta",
+      "rollNumber": "1024160099",
+      "email": "rohan@thapar.edu",
+      "academicYear": 3,
+      "course": "B.Tech Computer Engineering",
+      "gender": "Male",
+      "cgpa": 7.6,
+      "cgpaVerified": true,
+      "currentHostel": "Hostel M (Anantam Hall)",
+      "currentRoom": "212",
+      "currentRoommates": [
+        "Vaibhav Kansal",
+        "Ayush Kamboj",
+        "Ali Ekram"
+      ],
+      "parentEmail": "parent.rohan@example.com",
+      "phone": "+91 98444 55667",
+      "address": "56 Urban Estate, Phase 2, Patiala",
+      "verified": true,
+      "clusterId": "cluster-21",
+      "allocationStatus": "CONFIRMED"
+    },
+    {
+      "id": "student-e",
+      "role": "student",
+      "fullName": "Karan Johar",
+      "rollNumber": "1024160035",
+      "email": "karan@thapar.edu",
+      "academicYear": 3,
+      "course": "B.Tech Computer Engineering",
+      "gender": "Male",
+      "cgpa": 9,
+      "cgpaVerified": true,
+      "currentHostel": "Hostel O",
+      "currentRoom": "201",
+      "currentRoommates": [
+        "Aman Deep"
+      ],
+      "parentEmail": "parent.karan@example.com",
+      "phone": "+91 98555 66778",
+      "address": "88 Sector 22, Chandigarh",
+      "verified": true,
+      "clusterId": "cluster-35",
+      "allocationStatus": "ALLOCATED",
+      "pendingAllocation": {
+        "hostel": "Hostel M (Anantam Hall)",
+        "pairNumber": "M-203/204",
+        "roomNumber": "203",
+        "clusterId": "cluster-35"
+      }
+    },
+    {
+      "id": "student-f",
+      "role": "student",
+      "fullName": "Aman Mehta",
+      "rollNumber": "1024160036",
+      "email": "aman.mehta@thapar.edu",
+      "academicYear": 3,
+      "course": "B.Tech Computer Engineering",
+      "gender": "Male",
+      "cgpa": 8.6,
+      "cgpaVerified": true,
+      "currentHostel": "Hostel O",
+      "currentRoom": "202",
+      "currentRoommates": [],
+      "parentEmail": "parent.aman@example.com",
+      "phone": "+91 98555 66779",
+      "address": "Chandigarh",
+      "verified": true,
+      "clusterId": "cluster-35",
+      "allocationStatus": "ALLOCATED",
+      "pendingAllocation": {
+        "hostel": "Hostel M (Anantam Hall)",
+        "pairNumber": "M-203/204",
+        "roomNumber": "203",
+        "clusterId": "cluster-35"
+      }
+    },
+    {
+      "id": "student-g",
+      "role": "student",
+      "fullName": "Ravi Malhotra",
+      "rollNumber": "1024160037",
+      "email": "ravi.malhotra@thapar.edu",
+      "academicYear": 3,
+      "course": "B.Tech Computer Engineering",
       "gender": "Male",
       "cgpa": 8.5,
       "cgpaVerified": true,
       "currentHostel": "Hostel O",
+      "currentRoom": "203",
+      "currentRoommates": [],
+      "parentEmail": "parent.ravi@example.com",
+      "phone": "+91 98555 66780",
+      "address": "Chandigarh",
+      "verified": true,
+      "clusterId": "cluster-35",
+      "allocationStatus": "ALLOCATED",
+      "pendingAllocation": {
+        "hostel": "Hostel M (Anantam Hall)",
+        "pairNumber": "M-203/204",
+        "roomNumber": "204",
+        "clusterId": "cluster-35"
+      }
+    },
+    {
+      "id": "student-h",
+      "role": "student",
+      "fullName": "Nikhil Sethi",
+      "rollNumber": "1024160038",
+      "email": "nikhil.sethi@thapar.edu",
+      "academicYear": 3,
+      "course": "B.Tech Computer Engineering",
+      "gender": "Male",
+      "cgpa": 8.8,
+      "cgpaVerified": true,
+      "currentHostel": "Hostel O",
+      "currentRoom": "204",
+      "currentRoommates": [],
+      "parentEmail": "parent.nikhil@example.com",
+      "phone": "+91 98555 66781",
+      "address": "Chandigarh",
+      "verified": true,
+      "clusterId": "cluster-35",
+      "allocationStatus": "ALLOCATED",
+      "pendingAllocation": {
+        "hostel": "Hostel M (Anantam Hall)",
+        "pairNumber": "M-203/204",
+        "roomNumber": "204",
+        "clusterId": "cluster-35"
+      }
+    },
+    {
+      "id": "student-firstyear",
+      "role": "student",
+      "fullName": "Kabir Singh",
+      "rollNumber": "1026160001",
+      "email": "kabir@thapar.edu",
+      "academicYear": 1,
+      "course": "B.Tech Computer Engineering",
+      "gender": "Male",
+      "cgpa": 0,
+      "cgpaVerified": false,
+      "currentHostel": "Hostel F (First Year Boys)",
       "currentRoom": "101",
-      "currentRoommates": [],
-      "parentName": "ewrt",
-      "parentEmail": "wretr",
-      "parentPhone": "wretry",
-      "phone": "wretry",
-      "address": "ertry",
+      "currentRoommates": [
+        "Harsh Patel"
+      ],
+      "parentEmail": "parent.kabir@example.com",
+      "phone": "+91 99999 11223",
+      "address": "Sector 17, Chandigarh",
       "verified": true,
       "clusterId": null,
-      "allocationStatus": "PRE_ALLOCATION",
-      "id": "use-1796297865659-758"
-    },
-    {
-      "role": "student",
-      "fullName": "sdfvw",
-      "passwordHash": "$2b$12$RGDimrQN3g3b26kEurbs1uTX.LME91NV89hTWtM2m/p6ScAa5rDVK",
-      "rollNumber": "1024160099",
-      "email": "a@thapar.edu",
-      "academicYear": 3,
-      "admissionYear": 2024,
-      "course": "B.Tech Computer Science",
-      "gender": "Female",
-      "cgpa": 8.5,
-      "cgpaVerified": true,
-      "currentHostel": "Hostel Q",
-      "currentRoom": "101",
-      "currentRoommates": [],
-      "parentName": "wefret",
-      "parentEmail": "ewr",
-      "parentPhone": "ewrt",
-      "phone": "werfg",
-      "address": "ewfrgt",
-      "verified": true,
-      "clusterId": null,
-      "allocationStatus": "PRE_ALLOCATION",
-      "id": "use-1796297907181-277"
-    },
-    {
-      "role": "student",
-      "fullName": "Vaibhav Kansal Real",
-      "passwordHash": "$2b$12$dBaMkzfW8f5lyxcdR3hAcuYaXmQ/XLS4/hw9JL8y/F/QeYgCKnjw6",
-      "rollNumber": "1024160999",
-      "email": "vaibhav.test1796304531955@thapar.edu",
-      "academicYear": 3,
-      "admissionYear": 2024,
-      "course": "B.Tech Computer Science",
-      "gender": "Male",
-      "cgpa": 9.15,
-      "cgpaVerified": true,
-      "currentHostel": "Hostel M",
-      "currentRoom": "203",
-      "currentRoommates": [],
-      "parentName": "Rajiv Kansal",
-      "parentEmail": "rajiv.test1796304531955@gmail.com",
-      "parentPhone": "+91 94140 12345",
-      "phone": "+91 98765 00000",
-      "address": "Patiala, Punjab",
-      "verified": true,
-      "clusterId": null,
-      "allocationStatus": "PRE_ALLOCATION",
-      "id": "use-1796304532269-743"
-    },
-    {
-      "role": "parent",
-      "fullName": "Rajiv Kansal",
-      "passwordHash": "$2b$12$m2eNX0VSUK1QiG2qbBGdZesDEA/wJS7EbtoddesNMWqquNlJsjV.u",
-      "email": "rajiv.test1796304531955@gmail.com",
-      "phone": "+91 94140 12345",
-      "studentRollNumber": "1024160999",
-      "studentName": "Vaibhav Kansal Real",
-      "verified": true,
-      "id": "use-1796304532541-916"
-    },
-    {
-      "role": "student",
-      "fullName": "Test Student",
-      "passwordHash": "$2b$12$VBShXQLMDPOyyADhUJeO0uKdaesBCVX58bUtkuGF1pbJSd9GUnaIu",
-      "rollNumber": "1024701041",
-      "email": "student.test1796304701041@thapar.edu",
-      "academicYear": 3,
-      "admissionYear": 2024,
-      "course": "B.Tech Computer Science",
-      "gender": "Male",
-      "cgpa": 9.15,
-      "cgpaVerified": true,
-      "currentHostel": "Hostel M",
-      "currentRoom": "203",
-      "currentRoommates": [],
-      "parentName": "Test Parent",
-      "parentEmail": "parent.test1796304701041@gmail.com",
-      "parentPhone": "+91 94140 12345",
-      "phone": "",
-      "address": "",
-      "verified": true,
-      "clusterId": null,
-      "allocationStatus": "PRE_ALLOCATION",
-      "id": "use-1796304701635-297"
-    },
-    {
-      "role": "parent",
-      "fullName": "Test Parent",
-      "passwordHash": "$2b$12$7eZRoZySh83scF3kauZ2..IbncqfXXkBjOtRr0njmzKPGkUMsIwgC",
-      "email": "parent.test1796304701041@gmail.com",
-      "phone": "+91 94140 12345",
-      "studentRollNumber": "1024701041",
-      "studentName": "Test Student",
-      "verified": true,
-      "id": "use-1796304701927-198"
-    },
-    {
-      "role": "student",
-      "fullName": "Test Student",
-      "passwordHash": "$2b$12$VzVPT6AeWwvAYroE75K5vOwiyi1ejUN6.33pHXMBmAKU2V.Voo7je",
-      "rollNumber": "1024785665",
-      "email": "student.test1796304785665@thapar.edu",
-      "academicYear": 3,
-      "admissionYear": 2024,
-      "course": "B.Tech Computer Science",
-      "gender": "Male",
-      "cgpa": 9.15,
-      "cgpaVerified": true,
-      "currentHostel": "Hostel M",
-      "currentRoom": "203",
-      "currentRoommates": [],
-      "parentName": "Test Parent",
-      "parentEmail": "parent.test1796304785665@gmail.com",
-      "parentPhone": "+91 94140 12345",
-      "phone": "",
-      "address": "",
-      "verified": true,
-      "clusterId": null,
-      "allocationStatus": "PRE_ALLOCATION",
-      "id": "use-1796304786199-777"
-    },
-    {
-      "role": "parent",
-      "fullName": "Test Parent",
-      "passwordHash": "$2b$12$qyaCCQonD0.z4D4JcLog8eVWSigMzVG0eBDdFnCVKokYBoPvR8Te.",
-      "email": "parent.test1796304785665@gmail.com",
-      "phone": "+91 94140 12345",
-      "studentRollNumber": "1024785665",
-      "studentName": "Test Student",
-      "verified": true,
-      "id": "use-1796304786458-759"
-    },
-    {
-      "role": "student",
-      "fullName": "Test Student",
-      "passwordHash": "$2b$12$bGih5Kbxrg0g/RuV/DZ7OONlnfzHP2HlRkeXGZZ/PUYuAe..NrNCG",
-      "rollNumber": "1024049454",
-      "email": "student.test1796305049454@thapar.edu",
-      "academicYear": 3,
-      "admissionYear": 2024,
-      "course": "B.Tech Computer Science",
-      "gender": "Male",
-      "cgpa": 9.15,
-      "cgpaVerified": true,
-      "currentHostel": "Hostel M",
-      "currentRoom": "203",
-      "currentRoommates": [],
-      "parentName": "Test Parent",
-      "parentEmail": "parent.test1796305049454@gmail.com",
-      "parentPhone": "+91 94140 12345",
-      "phone": "",
-      "address": "",
-      "verified": true,
-      "clusterId": null,
-      "allocationStatus": "PRE_ALLOCATION",
-      "id": "use-1796305050012-947"
-    },
-    {
-      "role": "parent",
-      "fullName": "Test Parent",
-      "passwordHash": "$2b$12$1EheI/Meog.nNM.q2vYNAOO5EiRzBc1OyoJt3pp5YnNszmCzteCI2",
-      "email": "parent.test1796305049454@gmail.com",
-      "phone": "+91 94140 12345",
-      "studentRollNumber": "1024049454",
-      "studentName": "Test Student",
-      "verified": true,
-      "id": "use-1796305050273-600"
+      "allocationStatus": "FIRST_YEAR_ASSIGNED"
     }
   ],
-  "clusters": [],
-  "studentPreferences": [
+  "clusters": [
     {
-      "id": "pref-1024160097",
-      "studentId": "use-1796297865659-758",
-      "rollNumber": "1024160097",
-      "preferenceOption": "OPTION_B",
-      "partnerRollNumber": "1024160111",
-      "clusterRollNumbers": null,
-      "preferredHostels": [],
-      "status": "PENDING_FORMATION",
-      "clusterId": null,
-      "submittedAt": "2026-12-03T12:56:42.686Z"
+      "id": "cluster-21",
+      "clusterNumber": 21,
+      "leaderId": "student-b",
+      "memberIds": [
+        "student-a",
+        "student-b",
+        "student-c",
+        "student-d"
+      ],
+      "memberRolls": [
+        "1024160097",
+        "1024160118",
+        "1024160138",
+        "1024160099"
+      ],
+      "gender": "Male",
+      "academicYear": 3,
+      "averageCgpa": 8.3,
+      "eligibleHostels": [
+        "Hostel M (Anantam Hall)",
+        "Hostel O",
+        "Hostel B",
+        "Hostel J",
+        "Hostel H"
+      ],
+      "preferences": [
+        {
+          "rank": 1,
+          "roomPairId": "rp-hostel-m-f2-p2",
+          "roomPairNumber": "M-203/204",
+          "hostelName": "Hostel M (Anantam Hall)"
+        },
+        {
+          "rank": 2,
+          "roomPairId": "rp-hostel-m-f2-p6",
+          "roomPairNumber": "M-211/212",
+          "hostelName": "Hostel M (Anantam Hall)"
+        },
+        {
+          "rank": 3,
+          "roomPairId": "rp-hostel-o-f1-p3",
+          "roomPairNumber": "O-105/106",
+          "hostelName": "Hostel O"
+        }
+      ],
+      "status": "CONFIRMED",
+      "assignedRoomPairId": "rp-hostel-m-f2-p6",
+      "paymentStatus": "PAID",
+      "assignedRoomPairNumber": "M-211/212",
+      "assignedHostel": "Hostel M (Anantam Hall)",
+      "assignedDetails": {
+        "hostel": "Hostel M (Anantam Hall)",
+        "pairNumber": "M-211/212",
+        "room1": "211",
+        "room2": "212",
+        "preferenceSatisfied": 2,
+        "members": [
+          {
+            "studentId": "student-a",
+            "studentName": "Vaibhav Kansal",
+            "rollNumber": "1024160097",
+            "roomNumber": "211",
+            "bed": "Bed A"
+          },
+          {
+            "studentId": "student-b",
+            "studentName": "Ayush Kamboj",
+            "rollNumber": "1024160118",
+            "roomNumber": "211",
+            "bed": "Bed B"
+          },
+          {
+            "studentId": "student-c",
+            "studentName": "Ali Ekram",
+            "rollNumber": "1024160138",
+            "roomNumber": "212",
+            "bed": "Bed A"
+          },
+          {
+            "studentId": "student-d",
+            "studentName": "Rohan Gupta",
+            "rollNumber": "1024160099",
+            "roomNumber": "212",
+            "bed": "Bed B"
+          }
+        ]
+      },
+      "paymentRecords": [
+        {
+          "studentId": "student-a",
+          "amount": 80000,
+          "method": "UPI",
+          "receiptNumber": "REC-1796320774809-student-a",
+          "timestamp": "2026-12-03T17:59:34.809Z",
+          "status": "PAID"
+        },
+        {
+          "studentId": "student-b",
+          "amount": 80000,
+          "method": "UPI",
+          "receiptNumber": "REC-1796320774820-student-b",
+          "timestamp": "2026-12-03T17:59:34.821Z",
+          "status": "PAID"
+        },
+        {
+          "studentId": "student-c",
+          "amount": 80000,
+          "method": "UPI",
+          "receiptNumber": "REC-1796320774834-student-c",
+          "timestamp": "2026-12-03T17:59:34.834Z",
+          "status": "PAID"
+        },
+        {
+          "studentId": "student-d",
+          "amount": 80000,
+          "method": "UPI",
+          "receiptNumber": "REC-1796320774844-student-d",
+          "timestamp": "2026-12-03T17:59:34.844Z",
+          "status": "PAID"
+        }
+      ],
+      "paymentReceipt": {
+        "studentId": "student-d",
+        "amount": 80000,
+        "method": "UPI",
+        "receiptNumber": "REC-1796320774844-student-d",
+        "timestamp": "2026-12-03T17:59:34.844Z",
+        "status": "PAID"
+      }
+    },
+    {
+      "id": "cluster-35",
+      "clusterNumber": 35,
+      "leaderId": "student-e",
+      "memberIds": [
+        "student-e",
+        "student-f",
+        "student-g",
+        "student-h"
+      ],
+      "memberRolls": [
+        "1024160035",
+        "1024160036",
+        "1024160037",
+        "1024160038"
+      ],
+      "gender": "Male",
+      "academicYear": 3,
+      "averageCgpa": 8.7,
+      "eligibleHostels": [
+        "Hostel A (Agira Hall)",
+        "Hostel M (Anantam Hall)",
+        "Hostel O",
+        "Hostel B",
+        "Hostel J",
+        "Hostel H"
+      ],
+      "preferences": [
+        {
+          "rank": 1,
+          "roomPairId": "rp-hostel-m-f2-p2",
+          "roomPairNumber": "M-203/204",
+          "hostelName": "Hostel M (Anantam Hall)"
+        },
+        {
+          "rank": 2,
+          "roomPairId": "rp-hostel-a-f1-p1",
+          "roomPairNumber": "A-101/102",
+          "hostelName": "Hostel A (Agira Hall)"
+        },
+        {
+          "rank": 3,
+          "roomPairId": "rp-hostel-o-f1-p3",
+          "roomPairNumber": "O-105/106",
+          "hostelName": "Hostel O"
+        }
+      ],
+      "status": "ALLOCATED",
+      "assignedRoomPairId": "rp-hostel-m-f2-p2",
+      "paymentStatus": "PENDING",
+      "assignedRoomPairNumber": "M-203/204",
+      "assignedHostel": "Hostel M (Anantam Hall)",
+      "assignedDetails": {
+        "hostel": "Hostel M (Anantam Hall)",
+        "pairNumber": "M-203/204",
+        "room1": "203",
+        "room2": "204",
+        "preferenceSatisfied": 1,
+        "members": [
+          {
+            "studentId": "student-e",
+            "studentName": "Karan Johar",
+            "rollNumber": "1024160035",
+            "roomNumber": "203",
+            "bed": "Bed A"
+          },
+          {
+            "studentId": "student-f",
+            "studentName": "Aman Mehta",
+            "rollNumber": "1024160036",
+            "roomNumber": "203",
+            "bed": "Bed B"
+          },
+          {
+            "studentId": "student-g",
+            "studentName": "Ravi Malhotra",
+            "rollNumber": "1024160037",
+            "roomNumber": "204",
+            "bed": "Bed A"
+          },
+          {
+            "studentId": "student-h",
+            "studentName": "Nikhil Sethi",
+            "rollNumber": "1024160038",
+            "roomNumber": "204",
+            "bed": "Bed B"
+          }
+        ]
+      }
     }
   ],
-  "complaints": [],
+  "studentPreferences": [],
+  "complaints": [
+    {
+      "id": "comp-101",
+      "type": "MAINTENANCE",
+      "category": "Electrical problems",
+      "studentId": "student-a",
+      "studentName": "Vaibhav Kansal",
+      "studentRollNumber": "1024160097",
+      "hostelName": "Hostel O",
+      "roomNumber": "102",
+      "description": "Ceiling fan regulator sparking and not turning off.",
+      "status": "UNDER_REVIEW",
+      "createdAt": "2026-09-11T10:30:00",
+      "caretakerNotes": "Electrician scheduled for afternoon inspection."
+    }
+  ],
   "leaveRequests": [],
   "localEntryRequests": [],
   "passes": [],
-  "messFeedback": [
-    {
-      "mealType": "Dinner",
-      "category": "Food Quality",
-      "rating": 3,
-      "comments": "wer",
-      "anonymous": true,
-      "reporterId": "use-1796297865659-758",
-      "hostelName": "Hostel O Mess",
-      "date": "2026-12-03",
-      "createdAt": "2026-12-03T11:50:53.588Z",
-      "id": "mes-1796298653588-252"
-    }
-  ],
+  "messFeedback": [],
   "notifications": [
     {
-      "id": "notif-1796297914920-0-89562",
+      "id": "notif-1796320774844-681",
       "recipientRole": "student",
-      "recipientId": "use-1796297865659-758",
-      "title": "Allotment started",
-      "message": "Room allotment has started for Phase 1. Students can now continue with the allotment process.",
-      "timestamp": "2026-12-03T11:38:34.920Z",
+      "recipientId": "student-a",
+      "title": "Room Allocation Confirmed!",
+      "message": "Congratulations! Your allotment in Hostel M (Anantam Hall), Room Pair M-211/212 (Room 211) is finalized.",
+      "timestamp": "2026-12-03T17:59:34.844Z",
       "read": false
     },
     {
-      "id": "notif-1796297914920-1-71568",
+      "id": "notif-1796320774844-160",
       "recipientRole": "student",
-      "recipientId": "use-1796297907181-277",
-      "title": "Allotment started",
-      "message": "Room allotment has started for Phase 1. Students can now continue with the allotment process.",
-      "timestamp": "2026-12-03T11:38:34.920Z",
+      "recipientId": "student-b",
+      "title": "Room Allocation Confirmed!",
+      "message": "Congratulations! Your allotment in Hostel M (Anantam Hall), Room Pair M-211/212 (Room 211) is finalized.",
+      "timestamp": "2026-12-03T17:59:34.844Z",
       "read": false
     },
     {
-      "recipientRole": "mess_manager",
-      "recipientId": "mess-manager-o",
-      "title": "New mess feedback",
-      "message": "New anonymous feedback has been submitted for Dinner.",
-      "timestamp": "2026-12-03T11:50:53.598Z",
-      "read": false,
-      "id": "not-1796298653598-850"
-    }
-  ],
-  "roommateInvitations": [
+      "id": "notif-1796320774844-188",
+      "recipientRole": "student",
+      "recipientId": "student-c",
+      "title": "Room Allocation Confirmed!",
+      "message": "Congratulations! Your allotment in Hostel M (Anantam Hall), Room Pair M-211/212 (Room 212) is finalized.",
+      "timestamp": "2026-12-03T17:59:34.844Z",
+      "read": false
+    },
     {
-      "id": "roommate-invite-1796302602686-29340",
-      "fromStudentId": "use-1796297865659-758",
-      "fromRollNumber": "1024160097",
-      "fromStudentName": "vaibhav kansal",
-      "toRollNumber": "1024160111",
-      "status": "PENDING",
-      "createdAt": "2026-12-03T12:56:42.686Z",
-      "respondedAt": null
+      "id": "notif-1796320774844-783",
+      "recipientRole": "student",
+      "recipientId": "student-d",
+      "title": "Room Allocation Confirmed!",
+      "message": "Congratulations! Your allotment in Hostel M (Anantam Hall), Room Pair M-211/212 (Room 212) is finalized.",
+      "timestamp": "2026-12-03T17:59:34.844Z",
+      "read": false
     }
   ]
 }

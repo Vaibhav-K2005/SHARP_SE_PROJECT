@@ -177,10 +177,12 @@ export class CaretakerPortal {
       <div class="card" style="margin-bottom: 24px;">
         <div class="card-header">
           <h3 class="card-title"><i class="fa-solid fa-sitemap"></i> Candidate Clusters & Room Allocations (${clusters.length})</h3>
-          <div style="display: flex; gap: 10px;">
+          <div style="display: flex; gap: 10px; flex-wrap: wrap;">
             <button class="btn btn-secondary btn-sm" id="btn-refresh-clusters" title="Refresh Clusters">
               <i class="fa-solid fa-rotate"></i> Refresh
             </button>
+            ${sem.allotmentStatus === 'ACTIVE' && !sem.preferenceWindowClosed ? `<button class="btn btn-warning btn-sm" id="btn-close-preference-window"><i class="fa-solid fa-lock"></i> End Preference Window</button>` : ''}
+            <button class="btn btn-primary btn-sm" id="btn-caretaker-run-allocation"><i class="fa-solid fa-gears"></i> Run Allocation Engine</button>
           </div>
         </div>
 
@@ -677,6 +679,28 @@ export class CaretakerPortal {
       });
     }
 
+
+    document.getElementById('btn-close-preference-window')?.addEventListener('click', async () => {
+      if (!confirm('End the preference window? Students who have not submitted room preferences will miss this allocation opportunity.')) return;
+      try {
+        const res = await fetch('/api/allocation/close-preferences', { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not close the preference window');
+        this.app.toast(data.message, 'success');
+        await this.fetchData(); this.render(); this.attachEvents();
+      } catch (error) { this.app.toast(error.message, 'danger'); }
+    });
+
+    document.getElementById('btn-caretaker-run-allocation')?.addEventListener('click', async () => {
+      if (!confirm('Run allocation for students and clusters that submitted room preferences? Students without preferences will be marked as having missed the deadline.')) return;
+      try {
+        const res = await fetch('/api/allocation/run-engine', { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not run allocation engine');
+        this.app.toast(data.message, 'success');
+        await this.fetchData(); this.render(); this.attachEvents();
+      } catch (error) { this.app.toast(error.message, 'danger'); }
+    });
 
     // Refresh Clusters button
     const btnRefreshClusters = document.getElementById('btn-refresh-clusters');

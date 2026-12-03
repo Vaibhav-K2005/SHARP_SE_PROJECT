@@ -84,9 +84,11 @@ router.post('/preference', authenticate, requireRole('student'), (req, res) => {
   }
 
   const activeSemester = db.getActiveSemester();
-  if (!activeSemester || activeSemester.allotmentStatus !== 'ACTIVE') {
+  if (!activeSemester || activeSemester.allotmentStatus !== 'ACTIVE' || activeSemester.preferenceWindowClosed) {
     return res.status(403).json({
-      error: 'Room allotment phase is currently not active. The Admin has not started the global allotment window yet.'
+      error: activeSemester?.preferenceWindowClosed
+        ? 'The preference submission deadline has passed. New preferences are no longer accepted.'
+        : 'Room allotment phase is currently not active. The Admin has not started the global allotment window yet.'
     });
   }
   if (Number(activeSemester.activePhase || 1) > 1) {
@@ -512,17 +514,36 @@ router.post('/change-leader', authenticate, requireRole('student'), (req, res) =
 });
 
 // 6. Caretaker / Admin Trigger: Run Allocation (Phase 5 & 6)
-router.post('/run-engine', authenticate, requireRole('admin'), (req, res) => {
+router.post('/run-engine', authenticate, requireRole('admin', 'caretaker'), (req, res) => {
   try {
+    const activeSemester = db.getActiveSemester();
+    const completeClusters = db.getCollection('clusters').filter(cluster => cluster.memberIds?.length === 4);
+    const missingPreferences = completeClusters.filter(cluster =>
+      cluster.status === 'FORMED' && !cluster.preferences?.length
+    );
+
+    if (missingPreferences.length > 0 && activeSemester?.allotmentStatus === 'ACTIVE' && !activeSemester.preferenceWindowClosed) {
+      return res.status(409).json({ error: 'Close the preference submission window first. Students without preferences will be marked as having missed the deadline.' });
+    }
+
+    // Students who never submitted room preferences are excluded from this run.
+    missingPreferences.forEach(cluster => {
+      cluster.status = 'MISSED_DEADLINE';
+      cluster.missedPreferenceDeadlineAt = new Date().toISOString();
+      (cluster.memberIds || []).forEach(memberId => {
+        const student = db.findById('users', memberId);
+        if (student) student.allocationStatus = 'PREFERENCE_DEADLINE_MISSED';
+      });
+    });
+    if (missingPreferences.length > 0) db.save();
+
     const workflowClusters = db.getCollection('clusters').filter(cluster =>
       cluster.memberIds?.length === 4 &&
-      ['FORMED', 'PREFERENCES_SUBMITTED'].includes(cluster.status)
+      ['FORMED', 'PREFERENCES_SUBMITTED'].includes(cluster.status) &&
+      cluster.preferences?.length > 0
     );
     if (workflowClusters.length === 0) {
-      return res.status(409).json({ error: 'No complete clusters with room preferences are ready for allocation.' });
-    }
-    if (workflowClusters.some(cluster => cluster.status === 'FORMED' && !cluster.preferences?.length)) {
-      return res.status(409).json({ error: 'All formed cluster leaders must submit room preferences before the allocation engine can run.' });
+      return res.status(409).json({ error: 'No submitted room preferences are ready for allocation.' });
     }
     const result = AllocationEngine.runAllocationEngine();
     const changedCount = (result.allocatedCount || 0) + (result.unallocatedCount || 0);
@@ -542,6 +563,19 @@ router.post('/run-engine', authenticate, requireRole('admin'), (req, res) => {
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
+});
+
+// Close only the student preference window; allocation and payment remain available.
+router.post('/close-preferences', authenticate, requireRole('admin', 'caretaker'), (req, res) => {
+  const semester = db.getActiveSemester();
+  if (!semester || semester.allotmentStatus !== 'ACTIVE') {
+    return res.status(409).json({ error: 'The global allotment window is not active.' });
+  }
+  semester.preferenceWindowClosed = true;
+  semester.preferenceWindowClosedAt = new Date().toISOString();
+  db.save();
+  notifyStudents('The room-preference deadline has passed. Students who did not submit preferences were excluded from allocation.', 'Preference deadline passed');
+  res.json({ success: true, semester, message: 'Preference submission is now closed. Submitted preferences can still be allocated.' });
 });
 
 // 7. Caretaker Manual Assignment for Unallocated Cluster (Section 30)
