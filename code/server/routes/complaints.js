@@ -109,7 +109,10 @@ router.post('/laundry', authenticate, requireRole('student'), photoUpload.single
   if (!student || student.role !== 'student') return res.status(404).json({ error: 'Student account not found. Refresh the portal and sign in again.' });
   if (!description?.trim()) return res.status(400).json({ error: 'Please describe the laundry issue' });
 
-  const laundryStaff = db.findOne('users', user => user.role === 'laundry_staff' && (!user.hostelName || sameHostel(user.hostelName, student.currentHostel)));
+  const matchingLaundryStaff = db.findOne('users', user => user.role === 'laundry_staff' && (!user.hostelName || sameHostel(user.hostelName, student.currentHostel)));
+  const allLaundryStaff = db.find('users', user => user.role === 'laundry_staff');
+  // Keep routing safe for multiple staff, but support the single-staff deployment when hostel labels differ.
+  const laundryStaff = matchingLaundryStaff || (allLaundryStaff.length === 1 ? allLaundryStaff[0] : null);
   const complaint = db.insert('complaints', {
   type: 'LAUNDRY',
     category: category || 'Missing Clothing Item',
@@ -272,9 +275,12 @@ router.get('/laundry/staff/:staffId', authenticate, requireRole('laundry_staff')
   if (!staff || staff.role !== 'laundry_staff') return res.status(404).json({ error: 'Laundry staff member not found' });
 
   // Assign older complaints created before hostel-alias matching was added.
+  // If this deployment has one laundry staff member, let that staff member adopt
+  // unassigned issues even when legacy hostel labels differ.
+  const laundryStaffCount = db.find('users', user => user.role === 'laundry_staff').length;
   const unassigned = db.find('complaints', complaint =>
     complaint.type === 'LAUNDRY' && !complaint.laundryStaffId &&
-    (!staff.hostelName || sameHostel(staff.hostelName, complaint.hostelName))
+    ((!staff.hostelName || sameHostel(staff.hostelName, complaint.hostelName)) || laundryStaffCount === 1)
   );
   unassigned.forEach(complaint => { complaint.laundryStaffId = staff.id; });
   if (unassigned.length > 0) db.save();
