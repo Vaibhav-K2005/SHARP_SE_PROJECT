@@ -2,6 +2,7 @@ services:
   - type: web
     name: sharp-hostel-portal
     runtime: node
+    plan: free
     rootDir: code
     buildCommand: npm ci
     startCommand: npm start
@@ -17,3 +18,7 @@ services:
         value: app_state
       - key: MONGODB_STATE_ID
         value: sharp-production-state
+      - key: SESSION_SECRET
+        sync: false
+      - key: NODE_ENV
+        value: production
