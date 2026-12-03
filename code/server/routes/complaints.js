@@ -274,13 +274,21 @@ router.get('/laundry/staff/:staffId', authenticate, requireRole('laundry_staff')
   const staff = req.auth;
   if (!staff || staff.role !== 'laundry_staff') return res.status(404).json({ error: 'Laundry staff member not found' });
 
-  // Assign older complaints created before hostel-alias matching was added.
-  // If this deployment has one laundry staff member, let that staff member adopt
-  // unassigned issues even when legacy hostel labels differ.
-  const laundryStaffCount = db.find('users', user => user.role === 'laundry_staff').length;
-  const unassigned = db.find('complaints', complaint =>
-    complaint.type === 'LAUNDRY' && !complaint.laundryStaffId &&
-    ((!staff.hostelName || sameHostel(staff.hostelName, complaint.hostelName)) || laundryStaffCount === 1)
+  const laundryStaff = db.find('users', user => user.role === 'laundry_staff');
+  const laundryStaffCount = laundryStaff.length;
+  const allLaundryIssues = db.find('complaints', complaint => complaint.type === 'LAUNDRY');
+
+  // This deployment uses one laundry desk. Assign all laundry issues to that
+  // desk so legacy hostel labels or stale assignment IDs cannot hide a report.
+  if (laundryStaffCount === 1) {
+    allLaundryIssues.forEach(complaint => { complaint.laundryStaffId = staff.id; });
+    if (allLaundryIssues.length > 0) db.save();
+    return res.json({ complaints: allLaundryIssues });
+  }
+
+  // With multiple staff members, retain hostel-based assignment boundaries.
+  const unassigned = allLaundryIssues.filter(complaint =>
+    !complaint.laundryStaffId && (!staff.hostelName || sameHostel(staff.hostelName, complaint.hostelName))
   );
   unassigned.forEach(complaint => { complaint.laundryStaffId = staff.id; });
   if (unassigned.length > 0) db.save();
