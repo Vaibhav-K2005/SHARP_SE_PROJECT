@@ -2,6 +2,22 @@
 import { HostelMap } from './hostelMap.js';
 import { renderPortalShell, attachPortalShellEvents } from './portalLayout.js';
 
+function parseDisplayDate(value) {
+  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(value || '').trim());
+  if (!match) return null;
+  const [, day, month, year] = match;
+  const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+  if (date.getUTCFullYear() !== Number(year) || date.getUTCMonth() !== Number(month) - 1 || date.getUTCDate() !== Number(day)) return null;
+  return date.getTime();
+}
+
+function formatDisplayDate(value) {
+  const raw = String(value || '').trim();
+  if (/^\d{2}\/\d{2}\/\d{4}$/.test(raw)) return raw;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+  return match ? `${match[3]}/${match[2]}/${match[1]}` : raw;
+}
+
 export class StudentPortal {
   constructor(app, user) {
     this.app = app;
@@ -927,7 +943,7 @@ export class StudentPortal {
           <div id="local-entry-fields">
             <div class="form-group">
               <label class="form-label">Date</label>
-              <input type="date" id="local-date" class="form-input" value="2026-09-12">
+              <input type="text" id="local-date" class="form-input" placeholder="DD/MM/YYYY" value="12/09/2026" inputmode="numeric" maxlength="10">
             </div>
             <div class="grid-2">
               <div class="form-group">
@@ -950,11 +966,11 @@ export class StudentPortal {
             <div class="grid-2">
               <div class="form-group">
                 <label class="form-label">Departure Date</label>
-                <input type="date" id="home-from-date" class="form-input" value="2026-09-15">
+                <input type="text" id="home-from-date" class="form-input" placeholder="DD/MM/YYYY" value="15/09/2026" inputmode="numeric" maxlength="10">
               </div>
               <div class="form-group">
                 <label class="form-label">Return Date</label>
-                <input type="date" id="home-to-date" class="form-input" value="2026-09-18">
+                <input type="text" id="home-to-date" class="form-input" placeholder="DD/MM/YYYY" value="18/09/2026" inputmode="numeric" maxlength="10">
               </div>
             </div>
             <div class="form-group">
@@ -1004,7 +1020,7 @@ export class StudentPortal {
         html += `
           <div style="background: var(--bg-card-hover); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 12px;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-              <strong><i class="fa-solid fa-clock"></i> Local Entry (${e.date})</strong>
+              <strong><i class="fa-solid fa-clock"></i> Local Entry (${formatDisplayDate(e.date)})</strong>
               <span class="status-pill ${e.status === 'APPROVED' ? 'success' : (e.status === 'REJECTED' ? 'danger' : 'warning')}">${e.status}</span>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 8px;">
@@ -1022,7 +1038,7 @@ export class StudentPortal {
         html += `
           <div style="background: var(--bg-card-hover); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 12px;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-              <strong><i class="fa-solid fa-house"></i> Home Leave (${h.fromDate} to ${h.toDate})</strong>
+              <strong><i class="fa-solid fa-house"></i> Home Leave (${formatDisplayDate(h.fromDate)} to ${formatDisplayDate(h.toDate)})</strong>
               <span class="status-pill ${h.status === 'APPROVED' ? 'success' : (h.status === 'REJECTED' ? 'danger' : 'warning')}">${h.status}</span>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-secondary);">
@@ -1761,8 +1777,9 @@ export class StudentPortal {
     const homeToDate = document.getElementById('home-to-date');
     const syncHomeLeaveDates = () => {
       if (!homeFromDate || !homeToDate) return;
-      homeToDate.min = homeFromDate.value || '';
-      if (homeFromDate.value && homeToDate.value && homeToDate.value < homeFromDate.value) {
+      const fromTimestamp = parseDisplayDate(homeFromDate.value);
+      const toTimestamp = parseDisplayDate(homeToDate.value);
+      if (fromTimestamp && toTimestamp && toTimestamp < fromTimestamp) {
         homeToDate.value = homeFromDate.value;
       }
     };
@@ -1784,11 +1801,15 @@ export class StudentPortal {
         const type = document.getElementById('req-type').value;
 
         if (type === 'LOCAL_ENTRY') {
-          const date = document.getElementById('local-date').value;
+          const date = document.getElementById('local-date').value.trim();
           const startTime = document.getElementById('local-start-time').value;
           const endTime = document.getElementById('local-end-time').value;
           const reason = document.getElementById('local-reason').value.trim();
 
+          if (!parseDisplayDate(date)) {
+            this.app.toast('Use the date format DD/MM/YYYY', 'warning');
+            return;
+          }
           if (!reason) {
             this.app.toast('Please specify a reason for local entry', 'warning');
             return;
@@ -1816,15 +1837,21 @@ export class StudentPortal {
             this.app.toast(err.message, 'danger');
           }
         } else {
-          const fromDate = document.getElementById('home-from-date').value;
-          const toDate = document.getElementById('home-to-date').value;
+          const fromDate = document.getElementById('home-from-date').value.trim();
+          const toDate = document.getElementById('home-to-date').value.trim();
           const reason = document.getElementById('home-reason').value.trim();
 
           if (!fromDate || !toDate) {
             this.app.toast('Please select both departure and return dates', 'warning');
             return;
           }
-          if (toDate < fromDate) {
+          const fromTimestamp = parseDisplayDate(fromDate);
+          const toTimestamp = parseDisplayDate(toDate);
+          if (!fromTimestamp || !toTimestamp) {
+            this.app.toast('Use dates in DD/MM/YYYY format', 'warning');
+            return;
+          }
+          if (toTimestamp < fromTimestamp) {
             this.app.toast('Return date cannot be before departure date', 'warning');
             syncHomeLeaveDates();
             return;

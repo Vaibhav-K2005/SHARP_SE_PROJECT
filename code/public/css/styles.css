@@ -815,6 +815,8 @@ body.theme-dark .notif-item.unread {
 
 /* ─── Left List Menu Sidebar ─── */
 .portal-sidebar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   width: 270px;
   min-width: 270px;
   flex-shrink: 0;
@@ -860,6 +862,13 @@ body.theme-dark .portal-sidebar {
 }
 
 /* Sidebar Header & User Brief */
+.portal-sidebar::-webkit-scrollbar,
+.modal-dialog::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}
+
 .portal-sidebar-header {
   display: flex;
   align-items: center;
@@ -2788,6 +2797,8 @@ body.theme-dark .modal-overlay {
 }
 
 .modal-dialog {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-xl);
@@ -2984,6 +2995,11 @@ body.theme-dark .modal-footer {
 
 /* Home Page Container */
 .home-container {
+  background-image: linear-gradient(rgba(255, 255, 255, 0.58), rgba(255, 255, 255, 0.58)), url('/assets/campus-background.jpg');
+  background-size: cover;
+  background-position: center;
+  background-attachment: fixed;
+  border-radius: var(--radius-xl);
   display: flex;
   flex-direction: column;
   gap: 32px;
@@ -2993,6 +3009,10 @@ body.theme-dark .modal-footer {
 }
 
 /* Hero Section */
+body.theme-dark .home-container {
+  background-image: linear-gradient(rgba(10, 18, 32, 0.64), rgba(10, 18, 32, 0.64)), url('/assets/campus-background.jpg');
+}
+
 .home-hero {
   background: var(--hero-bg);
   border: 1px solid var(--border-color);

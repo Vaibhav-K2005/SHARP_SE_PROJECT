@@ -19,17 +19,35 @@ function sameHostel(first, second) {
   return Boolean(first && second) && (normalizeHostel(first) === normalizeHostel(second) || hostelKey(first) === hostelKey(second));
 }
 
+function parseDisplayDate(value) {
+  const raw = String(value || '').trim();
+  let day; let month; let year;
+  const displayMatch = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(raw);
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+  if (displayMatch) [, day, month, year] = displayMatch;
+  else if (isoMatch) [, year, month, day] = isoMatch;
+  else return null;
+
+  const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+  if (date.getUTCFullYear() !== Number(year) || date.getUTCMonth() !== Number(month) - 1 || date.getUTCDate() !== Number(day)) return null;
+  return {
+    timestamp: date.getTime(),
+    display: `${String(day).padStart(2, '0')}/${String(month).padStart(2, '0')}/${year}`
+  };
+}
+
 // 1. Submit Home Leave Request
 router.post('/home-leave', authenticate, requireRole('student'), (req, res) => {
   const { fromDate, toDate, reason } = req.body;
   const student = req.auth;
   if (!student) return res.status(404).json({ error: 'Student not found' });
 
-  const isValidDate = value => /^\\d{4}-\\d{2}-\\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`));
-  if (!isValidDate(fromDate) || !isValidDate(toDate)) {
-    return res.status(400).json({ error: 'Please provide valid departure and return dates.' });
+  const parsedFromDate = parseDisplayDate(fromDate);
+  const parsedToDate = parseDisplayDate(toDate);
+  if (!parsedFromDate || !parsedToDate) {
+    return res.status(400).json({ error: 'Use dates in DD/MM/YYYY format.' });
   }
-  if (toDate < fromDate) {
+  if (parsedToDate.timestamp < parsedFromDate.timestamp) {
     return res.status(400).json({ error: 'Return date cannot be before departure date.' });
   }
 
@@ -40,8 +58,8 @@ router.post('/home-leave', authenticate, requireRole('student'), (req, res) => {
     studentRollNumber: student.rollNumber,
     hostelName: student.currentHostel,
     roomNumber: student.currentRoom,
-    fromDate,
-    toDate,
+    fromDate: parsedFromDate.display,
+    toDate: parsedToDate.display,
     reason,
     parentApproval: 'PENDING',
     caretakerApproval: 'PENDING',
@@ -57,7 +75,7 @@ router.post('/home-leave', authenticate, requireRole('student'), (req, res) => {
       recipientRole: 'parent',
       recipientId: parent.id,
       title: 'New Home Leave Request',
-      message: `${student.fullName} (${student.rollNumber}) submitted a Home Leave request for ${fromDate} to ${toDate}. Reason: ${reason}`,
+      message: `${student.fullName} (${student.rollNumber}) submitted a Home Leave request for ${parsedFromDate.display} to ${parsedToDate.display}. Reason: ${reason}`,
       timestamp: new Date().toISOString(),
       read: false
     });
@@ -71,6 +89,8 @@ router.post('/local-entry', authenticate, requireRole('student'), (req, res) => 
   const { date, startTime, endTime, reason } = req.body;
   const student = req.auth;
   if (!student) return res.status(404).json({ error: 'Student not found' });
+  const parsedDate = parseDisplayDate(date);
+  if (!parsedDate) return res.status(400).json({ error: 'Use the date format DD/MM/YYYY.' });
 
   const newRequest = db.insert('localEntryRequests', {
     type: 'LOCAL_ENTRY',
@@ -79,7 +99,7 @@ router.post('/local-entry', authenticate, requireRole('student'), (req, res) => 
     studentRollNumber: student.rollNumber,
     hostelName: student.currentHostel,
     roomNumber: student.currentRoom,
-    date,
+    date: parsedDate.display,
     startTime,
     endTime,
     reason,
@@ -97,7 +117,7 @@ router.post('/local-entry', authenticate, requireRole('student'), (req, res) => 
       recipientRole: 'parent',
       recipientId: parent.id,
       title: 'Local Entry / Late Return Approval Required',
-      message: `${student.fullName} has requested to return at ${endTime} on ${date}. Please review.`,
+      message: `${student.fullName} has requested to return at ${endTime} on ${parsedDate.display}. Please review.`,
       timestamp: new Date().toISOString(),
       read: false
     });
