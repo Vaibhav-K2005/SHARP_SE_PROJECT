@@ -326,7 +326,7 @@ export class AdminPortal {
           <div class="semester-action-group">
             <div class="semester-action-label">Workflow actions</div>
             <div class="semester-action-row">
-              ${sem.allotmentStatus !== 'ACTIVE' ? `<button class="btn btn-primary" id="btn-start-allotment">Start Global Allotment</button>` : (sem.preferenceWindowClosed ? `<span class="status-pill warning">Preference window closed</span>` : `<button class="btn btn-primary" id="btn-close-preferences"><i class="fa-solid fa-lock"></i> End Preference Window</button>`)}
+              ${sem.allotmentStatus !== 'ACTIVE' ? `<button class="btn btn-primary" id="btn-start-allotment">Start Global Allotment</button>` : (sem.preferenceWindowClosed ? `<span class="status-pill warning">Preference window closed</span>` : `<button class="btn btn-primary" id="btn-close-preferences"><i class="fa-solid fa-lock"></i> End Window</button>`)}
               <button class="btn btn-primary" id="btn-form-clusters">Form Eligible Clusters</button>
               ${sem.allotmentStatus === 'ACTIVE' ? `<button class="btn btn-primary" id="btn-run-allocation" ${!canRunAllocation ? 'disabled title="Submit room preferences for at least one formed cluster first"' : ''}>Run Allocation Engine</button>` : ''}
             </div>
