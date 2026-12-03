@@ -2995,7 +2995,7 @@ body.theme-dark .modal-footer {
 
 /* Home Page Container */
 .home-container {
-  background-image: linear-gradient(rgba(255, 255, 255, 0.58), rgba(255, 255, 255, 0.58)), url('/assets/campus-background.jpg');
+  background-image: linear-gradient(rgba(255, 255, 255, 0.58), rgba(255, 255, 255, 0.58)), url('/assets/campus-background.jpeg');
   background-size: cover;
   background-position: center;
   background-attachment: fixed;
@@ -3010,7 +3010,7 @@ body.theme-dark .modal-footer {
 
 /* Hero Section */
 body.theme-dark .home-container {
-  background-image: linear-gradient(rgba(10, 18, 32, 0.64), rgba(10, 18, 32, 0.64)), url('/assets/campus-background.jpg');
+  background-image: linear-gradient(rgba(10, 18, 32, 0.64), rgba(10, 18, 32, 0.64)), url('/assets/campus-background.jpeg');
 }
 
 .home-hero {
