@@ -20,5 +20,7 @@ services:
         value: sharp-production-state
       - key: SESSION_SECRET
         sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
       - key: NODE_ENV
         value: production

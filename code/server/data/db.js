@@ -1,5 +1,6 @@
 // server/data/db.js
 import 'dotenv/config';
+import bcrypt from 'bcryptjs';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -50,9 +51,30 @@ class Database {
       }
     }
 
+    await this.ensureConfiguredAdminPassword();
+
     if (!fileData && !this.mongoCollection) {
       this.saveToFile();
     }
+  }
+
+  async ensureConfiguredAdminPassword() {
+    const configuredPassword = process.env.ADMIN_PASSWORD;
+    if (!configuredPassword) return;
+    if (configuredPassword.length < 12) {
+      throw new Error('ADMIN_PASSWORD must contain at least 12 characters');
+    }
+
+    const admin = this.data?.users?.find(user => user.id === 'admin-1' && user.role === 'admin');
+    if (!admin) throw new Error('Seed admin account was not found');
+
+    const alreadyConfigured = admin.passwordHash && await bcrypt.compare(configuredPassword, admin.passwordHash);
+    if (alreadyConfigured) return;
+
+    admin.passwordHash = await bcrypt.hash(configuredPassword, 12);
+    this.saveToFile();
+    await this.saveToMongo();
+    console.log('Configured production password for the admin account.');
   }
 
   ensureDevelopmentDemoPasswords() {
