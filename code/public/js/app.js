@@ -1102,7 +1102,7 @@ class SharpApp {
       const phone = document.getElementById('stu-phone')?.value.trim();
       const address = document.getElementById('stu-address')?.value.trim();
 
-      if (!studentEmail || !/(^|\\.)thapar\\.(edu|ac\\.in)$/.test(studentEmail.split('@')[1] || '')) {
+      if (!studentEmail || !/(^|\.)thapar\.(edu|ac\.in)$/.test(studentEmail.split('@')[1] || '')) {
         this.toast('Please use a valid Thapar email address (@thapar.edu)', 'warning');
         return;
       }
