@@ -3579,6 +3579,12 @@ body.theme-dark .portal-card-btn-reg {
   margin: 0 auto;
 }
 
+.semester-header-reset {
+  margin-left: auto;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 .semester-section-label,
 .semester-action-label {
   color: var(--text-muted);

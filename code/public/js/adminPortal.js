@@ -279,6 +279,7 @@ export class AdminPortal {
             <h3 class="card-title"><i class="fa-solid fa-calendar-check"></i> Academic Semester</h3>
             <p class="card-subtitle">Set the current term, phase, and important allocation deadlines.</p>
           </div>
+          <button class="btn btn-primary semester-header-reset" id="btn-reset-demo-cycle"><i class="fa-solid fa-rotate"></i> Reset Test Cycle</button>
         </div>
 
         <div class="semester-section-label">Semester settings</div>
@@ -333,10 +334,7 @@ export class AdminPortal {
           </div>
           <div class="semester-action-group semester-reset-group">
             <div class="semester-action-label">Reset</div>
-            <div class="semester-action-row">
-              <button class="btn btn-primary" id="btn-reset-allotment">Reset to Not Started</button>
-              <button class="btn btn-primary" id="btn-reset-demo-cycle"><i class="fa-solid fa-rotate"></i> Reset Test Cycle</button>
-            </div>
+            <button class="btn btn-primary" id="btn-reset-allotment">Reset to Not Started</button>
           </div>
         </div>
         <p class="semester-help-text">These controls apply to the global room-allotment cycle across all hostels. Workflow actions advance phases automatically.</p>
