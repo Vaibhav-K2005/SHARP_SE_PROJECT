@@ -326,14 +326,17 @@ export class AdminPortal {
           <div class="semester-action-group">
             <div class="semester-action-label">Workflow actions</div>
             <div class="semester-action-row">
-              ${sem.allotmentStatus !== 'ACTIVE' ? `<button class="btn btn-primary" id="btn-start-allotment">Start Global Allotment</button>` : (sem.preferenceWindowClosed ? `<span class="status-pill warning">Preference window closed</span>` : `<button class="btn btn-primary" id="btn-close-preferences"><i class="fa-solid fa-lock"></i> End Window</button>`)}
+              ${sem.allotmentStatus !== 'ACTIVE' ? `<button class="btn btn-primary" id="btn-start-allotment">Start Global Allotment</button>` : (sem.preferenceWindowClosed ? `<button class="btn btn-primary" id="btn-reopen-preferences"><i class="fa-solid fa-lock-open"></i> Reopen Window</button>` : `<button class="btn btn-primary" id="btn-close-preferences"><i class="fa-solid fa-lock"></i> End Window</button>`)}
               <button class="btn btn-primary" id="btn-form-clusters">Form Eligible Clusters</button>
               ${sem.allotmentStatus === 'ACTIVE' ? `<button class="btn btn-primary" id="btn-run-allocation" ${!canRunAllocation ? 'disabled title="Submit room preferences for at least one formed cluster first"' : ''}>Run Allocation Engine</button>` : ''}
             </div>
           </div>
           <div class="semester-action-group semester-reset-group">
             <div class="semester-action-label">Reset</div>
-            <button class="btn btn-primary" id="btn-reset-allotment">Reset to Not Started</button>
+            <div class="semester-action-row">
+              <button class="btn btn-primary" id="btn-reset-allotment">Reset to Not Started</button>
+              <button class="btn btn-primary" id="btn-reset-demo-cycle"><i class="fa-solid fa-rotate"></i> Reset Test Cycle</button>
+            </div>
           </div>
         </div>
         <p class="semester-help-text">These controls apply to the global room-allotment cycle across all hostels. Workflow actions advance phases automatically.</p>
@@ -793,10 +796,35 @@ export class AdminPortal {
         await this.fetchAllData(); this.render(); this.attachEvents(); this.app.refreshHeaderBadge();
       } catch (error) { this.app.toast(error.message, 'danger'); }
     });
+    document.getElementById('btn-reopen-preferences')?.addEventListener('click', async () => {
+      try {
+        const res = await fetch('/api/allocation/reopen-preferences', { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not reopen the preference window');
+        this.app.toast(data.message, 'success');
+        await this.fetchAllData(); this.render(); this.attachEvents(); this.app.refreshHeaderBadge();
+      } catch (error) { this.app.toast(error.message, 'danger'); }
+    });
     document.getElementById('btn-form-clusters')?.addEventListener('click', () => updateAllotmentLifecycle('/api/allocation/form-clusters'));
     document.getElementById('btn-run-allocation')?.addEventListener('click', () => updateAllotmentLifecycle('/api/allocation/run-engine'));
     document.getElementById('btn-end-allotment')?.addEventListener('click', () => updateAllotmentLifecycle('/api/allocation/end-phase'));
     document.getElementById('btn-reset-allotment')?.addEventListener('click', () => updateAllotmentLifecycle('/api/allocation/reset-phase'));
+    document.getElementById('btn-reset-demo-cycle')?.addEventListener('click', async () => {
+      if (!confirm('Reset the allocation demo cycle? This clears clusters, preferences, room assignments, and allocation notifications, but preserves all user accounts and configuration.')) return;
+      const phrase = prompt('Type RESET_DEMO_ALLOCATION_CYCLE to confirm:');
+      if (phrase !== 'RESET_DEMO_ALLOCATION_CYCLE') return;
+      try {
+        const res = await fetch('/api/allocation/reset-demo-cycle', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ confirmation: phrase })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not reset the demo cycle');
+        this.app.toast(data.message, 'success');
+        await this.fetchAllData(); this.render(); this.attachEvents(); this.app.refreshHeaderBadge();
+      } catch (error) { this.app.toast(error.message, 'danger'); }
+    });
 
     document.getElementById('btn-delete-all-non-admin-users')?.addEventListener('click', async () => {
       const confirmed = confirm('This will permanently delete every non-admin user and all user-generated requests, complaints, passes, notifications, feedback, clusters, and allocations. Continue?');

@@ -263,6 +263,8 @@ class Database {
     if (activeSem) {
       activeSem.allotmentStatus = 'ACTIVE';
       activeSem.activePhase = phase;
+      activeSem.preferenceWindowClosed = false;
+      activeSem.preferenceWindowClosedAt = null;
       activeSem.allocationStartDate = new Date().toISOString();
       this.save();
     }
@@ -284,6 +286,10 @@ class Database {
     if (activeSem) {
       activeSem.allotmentStatus = 'NOT_STARTED';
       activeSem.activePhase = 1;
+      activeSem.preferenceWindowClosed = false;
+      activeSem.preferenceWindowClosedAt = null;
+      activeSem.allocationStartDate = null;
+      activeSem.allocationEndDate = null;
       this.save();
     }
     return activeSem;

@@ -578,6 +578,59 @@ router.post('/close-preferences', authenticate, requireRole('admin'), (req, res)
   res.json({ success: true, semester, message: 'Preference submission is now closed. Submitted preferences can still be allocated.' });
 });
 
+// Admin can reopen the student preference window after closing it, which is useful
+// for correcting a deadline or repeating a demonstration without deleting users.
+router.post('/reopen-preferences', authenticate, requireRole('admin'), (req, res) => {
+  const semester = db.getActiveSemester();
+  if (!semester || semester.allotmentStatus !== 'ACTIVE') {
+    return res.status(409).json({ error: 'Start the global allotment window before reopening preferences.' });
+  }
+  semester.preferenceWindowClosed = false;
+  semester.preferenceWindowClosedAt = null;
+  db.save();
+  notifyStudents('The room-preference window has been reopened by the Administrator.', 'Preference window reopened');
+  res.json({ success: true, semester, message: 'Preference submission is open again.' });
+});
+
+// Reset allocation-only data for demonstrations while preserving users, hostels,
+// room configuration, eligibility rules, and administrator settings.
+router.post('/reset-demo-cycle', authenticate, requireRole('admin'), (req, res) => {
+  if (req.body?.confirmation !== 'RESET_DEMO_ALLOCATION_CYCLE') {
+    return res.status(400).json({ error: 'Confirmation phrase is required.' });
+  }
+
+  const semester = db.getActiveSemester();
+  const students = db.getCollection('users').filter(user => user.role === 'student');
+  students.forEach(student => {
+    student.clusterId = null;
+    student.allocationStatus = 'PRE_ALLOCATION';
+    student.currentRoom = 'TBD';
+    student.currentRoommates = [];
+    delete student.pendingAllocation;
+  });
+
+  db.data.clusters = [];
+  db.data.studentPreferences = [];
+  db.data.roommateInvitations = [];
+  db.data.notifications = [];
+  db.getCollection('roomPairs').forEach(roomPair => {
+    roomPair.status = 'AVAILABLE';
+    roomPair.allocatedClusterId = null;
+    roomPair.occupants = [];
+  });
+
+  if (semester) {
+    semester.allotmentStatus = 'NOT_STARTED';
+    semester.activePhase = 1;
+    semester.preferenceWindowClosed = false;
+    semester.preferenceWindowClosedAt = null;
+    semester.allocationStartDate = null;
+    semester.allocationEndDate = null;
+  }
+  db.save();
+  res.json({ success: true, semester, message: 'Demo allocation cycle reset. Existing accounts and configuration were preserved.' });
+});
+
 // 7. Caretaker Manual Assignment for Unallocated Cluster (Section 30)
 router.post('/manual-assign', authenticate, requireRole('admin', 'caretaker'), (req, res) => {
   const { clusterId, roomPairId } = req.body;
