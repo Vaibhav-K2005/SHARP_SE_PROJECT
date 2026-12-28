@@ -1,0 +1,12 @@
+# SHARP Hostel Portal dependency note
+#
+# The application runtime is Node.js, not Python.
+# Install the complete application dependencies with:
+#   cd code
+#   npm ci
+#
+# The exact JavaScript dependency versions are locked in:
+#   code/package-lock.json
+#
+# Python dependency used by the repository tooling:
+click>=8.0
